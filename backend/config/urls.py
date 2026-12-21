@@ -1,0 +1,14 @@
+"""Root URL configuration for CampusConnect."""
+
+from django.contrib import admin
+from django.urls import include, path, re_path
+
+from apps.core.views import spa_index
+
+urlpatterns = [
+    path("admin/", admin.site.urls),
+    path("api/", include("apps.core.urls")),
+    # Catch-all route so React Router handles client-side paths.
+    # Excludes api/, admin/, static/, and media/ prefixes.
+    re_path(r"^(?!api/|admin/|static/|media/).*$", spa_index, name="spa-index"),
+]

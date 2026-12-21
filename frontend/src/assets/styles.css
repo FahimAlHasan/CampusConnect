@@ -1,0 +1,138 @@
+/* CampusConnect — Bootstrap 5 SaaS Layout Overrides */
+
+:root {
+  --cc-sidebar-width: 256px;
+  --cc-topbar-height: 64px;
+  --cc-accent: #2563eb;
+  --cc-surface-muted: #f4f6f9;
+  --cc-border: rgba(15, 23, 42, 0.08);
+}
+
+[data-bs-theme="dark"] {
+  --cc-accent: #60a5fa;
+  --cc-surface-muted: #111827;
+  --cc-border: rgba(255, 255, 255, 0.1);
+}
+
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: var(--cc-surface-muted);
+  min-height: 100vh;
+}
+
+.cc-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.cc-sidebar {
+  width: var(--cc-sidebar-width);
+  flex-shrink: 0;
+  background-color: var(--bs-body-bg);
+  border-right: 1px solid var(--cc-border);
+  display: flex;
+  flex-direction: column;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  z-index: 1030;
+  transition: transform 0.2s ease-in-out;
+}
+
+.cc-sidebar-brand {
+  height: var(--cc-topbar-height);
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0 1.25rem;
+  border-bottom: 1px solid var(--cc-border);
+  text-decoration: none;
+  color: var(--bs-body-color);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.cc-brand-badge {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  background: var(--cc-accent);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05rem;
+}
+
+.cc-nav-link {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.6rem 0.9rem;
+  border-radius: 0.6rem;
+  color: var(--bs-secondary-color);
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 0.93rem;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.cc-nav-link:hover {
+  background-color: var(--bs-tertiary-bg);
+  color: var(--bs-body-color);
+}
+
+.cc-nav-link.active {
+  background-color: rgba(37, 99, 235, 0.12);
+  color: var(--cc-accent);
+}
+
+[data-bs-theme="dark"] .cc-nav-link.active {
+  background-color: rgba(96, 165, 250, 0.16);
+}
+
+.cc-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.cc-topbar {
+  height: var(--cc-topbar-height);
+  background-color: var(--bs-body-bg);
+  border-bottom: 1px solid var(--cc-border);
+  padding: 0 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 1020;
+}
+
+.cc-card {
+  background-color: var(--bs-body-bg);
+  border: 1px solid var(--cc-border);
+  border-radius: 0.85rem;
+}
+
+.cc-sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(0, 0, 0, 0.45);
+  z-index: 1025;
+}
+
+@media (max-width: 991.98px) {
+  .cc-sidebar {
+    position: fixed;
+    left: 0;
+    top: 0;
+    transform: translateX(-100%);
+  }
+
+  .cc-sidebar.open {
+    transform: translateX(0);
+  }
+}
