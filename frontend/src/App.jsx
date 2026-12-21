@@ -4,6 +4,7 @@ import ProtectedRoute from "./components/ProtectedRoute";
 import { AuthProvider, getDashboardPath, useAuth } from "./contexts/AuthContext";
 import { ThemeProvider } from "./contexts/ThemeContext";
 import AdminDashboard from "./pages/AdminDashboard";
+import AdminUsersPage from "./pages/AdminUsersPage";
 import HomePage from "./pages/HomePage";
 import InstructorDashboard from "./pages/InstructorDashboard";
 import LoginPage from "./pages/LoginPage";
@@ -67,6 +68,17 @@ export default function App() {
                 <ProtectedRoute allowedRoles={["admin"]}>
                   <Layout title="Administrator Dashboard">
                     <AdminDashboard />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/admin-users"
+              element={
+                <ProtectedRoute allowedRoles={["admin"]}>
+                  <Layout title="Users & Approvals">
+                    <AdminUsersPage />
                   </Layout>
                 </ProtectedRoute>
               }

@@ -19,7 +19,6 @@ const ROLE_COMING_SOON = {
     { label: "Analytics", icon: "bi-graph-up" },
   ],
   admin: [
-    { label: "Users & Approvals", icon: "bi-people" },
     { label: "Courses", icon: "bi-building" },
     { label: "Announcements", icon: "bi-megaphone" },
     { label: "Calendar", icon: "bi-calendar3" },
@@ -67,6 +66,17 @@ export default function Layout({ children, title = "CampusConnect" }) {
             <i className="bi bi-grid-1x2" aria-hidden="true" />
             <span>Dashboard</span>
           </NavLink>
+
+          {user?.role === "admin" && (
+            <NavLink
+              to="/admin-users"
+              className={({ isActive }) => `cc-nav-link ${isActive ? "active" : ""}`}
+              onClick={closeSidebar}
+            >
+              <i className="bi bi-people" aria-hidden="true" />
+              <span>Users &amp; Approvals</span>
+            </NavLink>
+          )}
 
           <NavLink
             to="/profile"
