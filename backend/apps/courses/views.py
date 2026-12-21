@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from django.db.models import Q
+from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_http_methods
@@ -10,7 +10,7 @@ from django.views.decorators.http import require_GET, require_http_methods
 from apps.accounts.models import User
 from apps.core.http import parse_json_body
 from apps.core.permissions import api_login_required, role_required
-from apps.courses.models import Course
+from apps.courses.models import Course, Enrollment
 from apps.courses.serializers import serialize_course, serialize_instructor_brief
 
 
@@ -84,12 +84,20 @@ def courses_view(request):
     user = request.user
 
     if request.method == "GET":
-        qs = Course.objects.select_related("instructor").all()
+        qs = Course.objects.select_related("instructor").annotate(
+            enrolled_total=Count("enrollments")
+        )
 
+        enrolled_ids = set()
         if user.role == User.Role.INSTRUCTOR:
             qs = qs.filter(Q(instructor=user) | Q(created_by=user))
         elif user.role == User.Role.STUDENT:
             qs = qs.filter(is_active=True)
+            enrolled_ids = set(
+                Enrollment.objects.filter(student=user).values_list("course_id", flat=True)
+            )
+            if _parse_bool(request.GET.get("enrolled_only", "")) is True:
+                qs = qs.filter(id__in=enrolled_ids)
 
         q = request.GET.get("q", "").strip()
         if q:
@@ -121,10 +129,19 @@ def courses_view(request):
                 qs = qs.filter(instructor_id=int(instructor_param))
 
         include_code = user.role in {User.Role.ADMIN, User.Role.INSTRUCTOR}
+        course_list = list(qs)
         return JsonResponse(
             {
-                "courses": [serialize_course(c, include_enrollment_code=include_code) for c in qs],
-                "count": qs.count(),
+                "courses": [
+                    serialize_course(
+                        c,
+                        include_enrollment_code=include_code,
+                        enrolled_count=c.enrolled_total,
+                        is_enrolled=(c.id in enrolled_ids) if user.role == User.Role.STUDENT else None,
+                    )
+                    for c in course_list
+                ],
+                "count": len(course_list),
             }
         )
 
@@ -220,8 +237,19 @@ def course_detail_view(request, course_id: int):
                 {"error": "You do not have permission to view this course."},
                 status=403,
             )
+        is_enrolled = (
+            Enrollment.objects.filter(course=course, student=user).exists()
+            if user.role == User.Role.STUDENT
+            else None
+        )
         return JsonResponse(
-            {"course": serialize_course(course, include_enrollment_code=can_manage)}
+            {
+                "course": serialize_course(
+                    course,
+                    include_enrollment_code=can_manage,
+                    is_enrolled=is_enrolled,
+                )
+            }
         )
 
     if not can_manage:

@@ -19,13 +19,17 @@ export default function CoursesPage() {
   const { user } = useAuth();
   const isAdmin = user.role === "admin";
   const isInstructor = user.role === "instructor";
+  const isStudent = user.role === "student";
   const canCreate = isAdmin || isInstructor;
 
   const [courses, setCourses] = useState([]);
   const [instructors, setInstructors] = useState([]);
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState({ type: "", text: "" });
-  const [filters, setFilters] = useState({ q: "", is_active: "" });
+  const [filters, setFilters] = useState({ q: "", is_active: "", enrolled_only: false });
+
+  const [joinCode, setJoinCode] = useState("");
+  const [joining, setJoining] = useState(false);
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCourse, setEditingCourse] = useState(null);
@@ -42,6 +46,7 @@ export default function CoursesPage() {
       const params = new URLSearchParams();
       if (filters.q.trim()) params.set("q", filters.q.trim());
       if (canCreate && filters.is_active !== "") params.set("is_active", filters.is_active);
+      if (isStudent && filters.enrolled_only) params.set("enrolled_only", "true");
       const query = params.toString() ? `?${params.toString()}` : "";
       const data = await apiRequest(`/api/courses/${query}`);
       setCourses(data.courses || []);
@@ -50,7 +55,26 @@ export default function CoursesPage() {
     } finally {
       setLoading(false);
     }
-  }, [filters, canCreate]);
+  }, [filters, canCreate, isStudent]);
+
+  const handleJoinByCode = async (event) => {
+    event.preventDefault();
+    if (!joinCode.trim()) return;
+    setJoining(true);
+    try {
+      const data = await apiRequest("/api/courses/enroll/", {
+        method: "POST",
+        body: { enrollment_code: joinCode.trim() },
+      });
+      setJoinCode("");
+      setFeedback({ type: "success", text: data.message });
+      await loadCourses();
+    } catch (err) {
+      setFeedback({ type: "danger", text: err.message || "Could not join course." });
+    } finally {
+      setJoining(false);
+    }
+  };
 
   useEffect(() => {
     loadCourses();
@@ -177,9 +201,40 @@ export default function CoursesPage() {
         </div>
       )}
 
+      {isStudent && (
+        <form className="cc-card p-3 mb-4" onSubmit={handleJoinByCode}>
+          <div className="row g-2 align-items-end">
+            <div className="col-sm-8 col-md-6 col-lg-4">
+              <label htmlFor="join-code-input" className="form-label small fw-medium mb-1">
+                Join a Course with Enrollment Code
+              </label>
+              <input
+                id="join-code-input"
+                type="text"
+                className="form-control form-control-sm text-uppercase"
+                placeholder="Enter code (e.g. A1B2C3D4)"
+                value={joinCode}
+                onChange={(e) => setJoinCode(e.target.value)}
+                required
+              />
+            </div>
+            <div className="col-sm-4 col-md-3 col-lg-2">
+              <button
+                type="submit"
+                className="btn btn-success btn-sm w-100"
+                disabled={joining || !joinCode.trim()}
+              >
+                <i className="bi bi-box-arrow-in-right me-1" aria-hidden="true" />
+                {joining ? "Joining..." : "Enroll"}
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
+
       <div className="cc-card p-3 mb-4">
         <div className="row g-2 align-items-end">
-          <div className={canCreate ? "col-md-6" : "col-md-9"}>
+          <div className={canCreate ? "col-md-6" : "col-md-6"}>
             <label htmlFor="course-search" className="form-label small fw-medium mb-1">
               Search Courses
             </label>
@@ -209,11 +264,32 @@ export default function CoursesPage() {
               </select>
             </div>
           )}
-          <div className={canCreate ? "col-6 col-md-3" : "col-md-3"}>
+          {isStudent && (
+            <div className="col-6 col-md-3">
+              <label htmlFor="course-view-filter" className="form-label small fw-medium mb-1">
+                Show
+              </label>
+              <select
+                id="course-view-filter"
+                className="form-select form-select-sm"
+                value={filters.enrolled_only ? "enrolled" : "all"}
+                onChange={(e) =>
+                  setFilters((prev) => ({
+                    ...prev,
+                    enrolled_only: e.target.value === "enrolled",
+                  }))
+                }
+              >
+                <option value="all">All Active Courses</option>
+                <option value="enrolled">My Enrolled Courses</option>
+              </select>
+            </div>
+          )}
+          <div className="col-6 col-md-3">
             <button
               type="button"
               className="btn btn-outline-secondary btn-sm w-100"
-              onClick={() => setFilters({ q: "", is_active: "" })}
+              onClick={() => setFilters({ q: "", is_active: "", enrolled_only: false })}
             >
               Clear Filters
             </button>
@@ -248,9 +324,16 @@ export default function CoursesPage() {
               <div className="cc-card p-4 h-100 d-flex flex-column">
                 <div className="d-flex align-items-start justify-content-between gap-2 mb-2">
                   <span className="badge text-bg-primary">{course.code}</span>
-                  <span className={`badge ${course.is_active ? "text-bg-success" : "text-bg-secondary"}`}>
-                    {course.is_active ? "Active" : "Inactive"}
-                  </span>
+                  <div className="d-flex gap-1">
+                    {isStudent && course.is_enrolled && (
+                      <span className="badge text-bg-success">Enrolled</span>
+                    )}
+                    {canCreate && (
+                      <span className={`badge ${course.is_active ? "text-bg-success" : "text-bg-secondary"}`}>
+                        {course.is_active ? "Active" : "Inactive"}
+                      </span>
+                    )}
+                  </div>
                 </div>
 
                 <h3 className="h5 fw-semibold mb-1">
@@ -271,6 +354,12 @@ export default function CoursesPage() {
                     <i className="bi bi-calendar-event me-2" aria-hidden="true" />
                     {course.semester} {course.academic_year}
                   </div>
+                  {canCreate && (
+                    <div>
+                      <i className="bi bi-people me-2" aria-hidden="true" />
+                      {course.enrolled_count} enrolled student{course.enrolled_count === 1 ? "" : "s"}
+                    </div>
+                  )}
                   {canCreate && course.enrollment_code && (
                     <div>
                       <i className="bi bi-key me-2" aria-hidden="true" />

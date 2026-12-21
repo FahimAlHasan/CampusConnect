@@ -58,3 +58,41 @@ class Course(models.Model):
                 code = generate_enrollment_code()
             self.enrollment_code = code
         super().save(*args, **kwargs)
+
+
+class Enrollment(models.Model):
+    """Links a student user to a course they are enrolled in."""
+
+    class Method(models.TextChoices):
+        CODE = "code", "Enrollment Code"
+        INSTRUCTOR = "instructor", "Added by Instructor"
+        ADMIN = "admin", "Added by Administrator"
+
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name="enrollments",
+    )
+    student = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="enrollments",
+    )
+    method = models.CharField(
+        max_length=20,
+        choices=Method.choices,
+        default=Method.CODE,
+    )
+    enrolled_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-enrolled_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["course", "student"],
+                name="unique_course_student_enrollment",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.student.username} -> {self.course.code}"
