@@ -352,17 +352,20 @@ export default function CourseDetailPage() {
               </>
             ) : (
               <>
-                <h3 className="h6 fw-semibold mb-3">Upcoming Course Sections</h3>
-                <ul className="list-unstyled small text-secondary d-flex flex-column gap-2 mb-0">
-                  <li>
+                <h3 className="h6 fw-semibold mb-3">Quick Links &amp; Upcoming</h3>
+                <div className="d-flex flex-column gap-2">
+                  <Link
+                    to={`/assignments?course_id=${course.id}`}
+                    className="btn btn-outline-primary btn-sm align-self-start"
+                  >
                     <i className="bi bi-file-earmark-text me-2" aria-hidden="true" />
-                    Assignments &amp; submissions — Features 8 &amp; 9
-                  </li>
-                  <li>
+                    View Course Assignments
+                  </Link>
+                  <div className="small text-secondary mt-2">
                     <i className="bi bi-megaphone me-2" aria-hidden="true" />
                     Course announcements — Feature 11
-                  </li>
-                </ul>
+                  </div>
+                </div>
               </>
             )}
           </div>

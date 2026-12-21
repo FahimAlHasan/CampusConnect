@@ -6,17 +6,24 @@ import { apiRequest } from "../services/api";
 export default function StudentDashboard() {
   const { user } = useAuth();
   const [enrolledCount, setEnrolledCount] = useState(null);
+  const [upcomingCount, setUpcomingCount] = useState(null);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const data = await apiRequest("/api/courses/?enrolled_only=true");
-        if (active && typeof data.count === "number") {
-          setEnrolledCount(data.count);
+        const [coursesData, assignData] = await Promise.all([
+          apiRequest("/api/courses/?enrolled_only=true"),
+          apiRequest("/api/assignments/?upcoming_only=true"),
+        ]);
+        if (active && typeof coursesData.count === "number") {
+          setEnrolledCount(coursesData.count);
+        }
+        if (active && typeof assignData.count === "number") {
+          setUpcomingCount(assignData.count);
         }
       } catch {
-        // Leave placeholder
+        // Leave placeholders
       }
     })();
     return () => {
@@ -57,8 +64,20 @@ export default function StudentDashboard() {
           </Link>
         </div>
 
+        <div className="col-sm-6 col-xl-3">
+          <Link to="/assignments" className="text-decoration-none text-reset">
+            <div className="cc-card p-3 h-100">
+              <div className="d-flex align-items-center justify-content-between mb-2">
+                <span className="small text-secondary fw-semibold">Upcoming Deadlines</span>
+                <i className="bi bi-clock text-warning" aria-hidden="true" />
+              </div>
+              <div className="h4 fw-bold mb-1">{upcomingCount !== null ? upcomingCount : "—"}</div>
+              <div className="small text-secondary">Open assignments</div>
+            </div>
+          </Link>
+        </div>
+
         {[
-          { label: "Upcoming Deadlines", icon: "bi-clock", note: "Available in Feature 8" },
           { label: "Recent Grades", icon: "bi-award", note: "Available in Feature 10" },
           { label: "Announcements", icon: "bi-megaphone", note: "Available in Feature 11" },
         ].map((card) => (

@@ -1,0 +1,444 @@
+"""Assignment management and reference file JSON views."""
+
+import mimetypes
+from decimal import Decimal, InvalidOperation
+from pathlib import Path
+
+from django.db.models import Q
+from django.http import FileResponse, Http404, JsonResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
+from django.utils.dateparse import parse_datetime
+from django.views.decorators.http import require_GET, require_http_methods
+
+from apps.accounts.models import User
+from apps.assignments.models import Assignment
+from apps.assignments.serializers import serialize_assignment
+from apps.core.http import parse_json_body
+from apps.core.permissions import api_login_required
+from apps.courses.models import Course, Enrollment
+from apps.courses.views import _can_manage_course
+
+ALLOWED_REFERENCE_EXTENSIONS = {
+    ".pdf",
+    ".doc",
+    ".docx",
+    ".ppt",
+    ".pptx",
+    ".xls",
+    ".xlsx",
+    ".txt",
+    ".csv",
+    ".zip",
+    ".png",
+    ".jpg",
+    ".jpeg",
+}
+MAX_REFERENCE_SIZE_BYTES = 15 * 1024 * 1024  # 15 MB
+
+
+def _parse_bool(value, default=False) -> bool:
+    if isinstance(value, bool):
+        return value
+    text = str(value).strip().lower()
+    if text in {"1", "true", "yes", "on"}:
+        return True
+    if text in {"0", "false", "no", "off"}:
+        return False
+    return default
+
+
+def _parse_deadline(raw_value):
+    text = str(raw_value or "").strip()
+    if not text:
+        return None, "Deadline is required."
+    dt = parse_datetime(text)
+    if dt is None:
+        return None, "Enter a valid date and time."
+    if timezone.is_naive(dt):
+        dt = timezone.make_aware(dt, timezone.get_current_timezone())
+    return dt, None
+
+
+def _parse_max_marks(raw_value):
+    try:
+        marks = Decimal(str(raw_value))
+    except (InvalidOperation, TypeError, ValueError):
+        return None, "Enter a valid numerical maximum mark."
+    if marks <= 0 or marks > Decimal("9999.99"):
+        return None, "Maximum marks must be greater than 0."
+    return marks, None
+
+
+def _parse_max_size_mb(raw_value):
+    try:
+        size = int(raw_value)
+    except (TypeError, ValueError):
+        return None, "Maximum file size must be a whole number (MB)."
+    if size < 1 or size > 50:
+        return None, "Maximum file size must be between 1 MB and 50 MB."
+    return size, None
+
+
+def _normalize_extensions(raw_value) -> str:
+    if not raw_value:
+        return "pdf,doc,docx,txt,zip"
+    items = [
+        ext.strip().lower().lstrip(".")
+        for ext in str(raw_value).split(",")
+        if ext.strip()
+    ]
+    cleaned = []
+    for ext in items:
+        if ext.isalnum() and ext not in cleaned:
+            cleaned.append(ext)
+    return ",".join(cleaned)
+
+
+def _validate_reference_file(uploaded):
+    ext = Path(uploaded.name).suffix.lower()
+    if ext not in ALLOWED_REFERENCE_EXTENSIONS:
+        allowed_list = ", ".join(sorted(e.lstrip(".").upper() for e in ALLOWED_REFERENCE_EXTENSIONS))
+        return f"Unsupported reference file format. Allowed: {allowed_list}."
+    if uploaded.size > MAX_REFERENCE_SIZE_BYTES:
+        return "Reference file is too large. Maximum size is 15 MB."
+    return None
+
+
+def _can_view_assignment(user, assignment: Assignment) -> bool:
+    if _can_manage_course(user, assignment.course):
+        return True
+    if user.role == User.Role.STUDENT:
+        return Enrollment.objects.filter(course=assignment.course, student=user).exists()
+    return False
+
+
+def _delete_storage_file(file_field) -> None:
+    if file_field and file_field.name:
+        file_field.storage.delete(file_field.name)
+
+
+@require_http_methods(["GET", "POST"])
+@api_login_required
+def assignments_view(request):
+    """List assignments scoped by role (GET) or create an assignment (POST)."""
+    user = request.user
+
+    if request.method == "GET":
+        qs = Assignment.objects.select_related("course").all()
+
+        if user.role == User.Role.INSTRUCTOR:
+            qs = qs.filter(Q(course__instructor=user) | Q(course__created_by=user))
+        elif user.role == User.Role.STUDENT:
+            enrolled_course_ids = Enrollment.objects.filter(student=user).values_list(
+                "course_id", flat=True
+            )
+            qs = qs.filter(course_id__in=enrolled_course_ids)
+
+        course_id = request.GET.get("course_id", "").strip()
+        if course_id.isdigit():
+            course = get_object_or_404(Course, pk=int(course_id))
+            if user.role == User.Role.STUDENT:
+                if not Enrollment.objects.filter(course=course, student=user).exists():
+                    return JsonResponse(
+                        {"error": "Enroll in this course to view its assignments."},
+                        status=403,
+                    )
+            elif user.role == User.Role.INSTRUCTOR and not _can_manage_course(user, course):
+                return JsonResponse(
+                    {"error": "You do not have permission to view assignments for this course."},
+                    status=403,
+                )
+            qs = qs.filter(course=course)
+
+        q = request.GET.get("q", "").strip()
+        if q:
+            qs = qs.filter(
+                Q(title__icontains=q)
+                | Q(description__icontains=q)
+                | Q(course__code__icontains=q)
+                | Q(course__title__icontains=q)
+            )
+
+        if _parse_bool(request.GET.get("upcoming_only", "")):
+            qs = qs.filter(deadline__gte=timezone.now())
+
+        items = list(qs)
+        return JsonResponse(
+            {
+                "assignments": [serialize_assignment(a) for a in items],
+                "count": len(items),
+            }
+        )
+
+    # POST — only admins and instructors can create assignments
+    if user.role not in {User.Role.ADMIN, User.Role.INSTRUCTOR}:
+        return JsonResponse(
+            {"error": "Only instructors and administrators can create assignments."},
+            status=403,
+        )
+
+    if request.content_type and "multipart/form-data" in request.content_type:
+        data = request.POST
+        ref_file = request.FILES.get("reference_file")
+    else:
+        data, error_response = parse_json_body(request)
+        if error_response:
+            return error_response
+        ref_file = None
+
+    errors = {}
+
+    raw_course_id = data.get("course_id")
+    course = None
+    if not str(raw_course_id or "").isdigit():
+        errors["course_id"] = "Please select a valid course."
+    else:
+        course = Course.objects.filter(pk=int(raw_course_id)).first()
+        if not course:
+            errors["course_id"] = "Selected course was not found."
+        elif not _can_manage_course(user, course):
+            return JsonResponse(
+                {"error": "You do not have permission to add assignments to this course."},
+                status=403,
+            )
+
+    title = str(data.get("title", "")).strip()
+    if not title:
+        errors["title"] = "Assignment title is required."
+
+    description = str(data.get("description", "")).strip()
+    instructions = str(data.get("instructions", "")).strip()
+
+    deadline, deadline_err = _parse_deadline(data.get("deadline"))
+    if deadline_err:
+        errors["deadline"] = deadline_err
+
+    max_marks, marks_err = _parse_max_marks(data.get("max_marks", 100))
+    if marks_err:
+        errors["max_marks"] = marks_err
+
+    max_size_mb, size_err = _parse_max_size_mb(data.get("max_file_size_mb", 10))
+    if size_err:
+        errors["max_file_size_mb"] = size_err
+
+    allowed_extensions = _normalize_extensions(data.get("allowed_extensions", "pdf,doc,docx,txt,zip"))
+    if not allowed_extensions:
+        errors["allowed_extensions"] = "Provide at least one valid file extension (e.g. pdf, docx)."
+
+    allow_late = _parse_bool(data.get("allow_late_submission", False))
+
+    if ref_file:
+        ref_err = _validate_reference_file(ref_file)
+        if ref_err:
+            errors["reference_file"] = ref_err
+
+    if errors:
+        return JsonResponse(
+            {"error": "Please fix the validation errors.", "errors": errors},
+            status=400,
+        )
+
+    assignment = Assignment.objects.create(
+        course=course,
+        title=title,
+        description=description,
+        instructions=instructions,
+        deadline=deadline,
+        max_marks=max_marks,
+        allowed_extensions=allowed_extensions,
+        max_file_size_mb=max_size_mb,
+        allow_late_submission=allow_late,
+        reference_file=ref_file,
+        reference_filename=Path(ref_file.name).name[:255] if ref_file else "",
+        reference_file_size=ref_file.size if ref_file else 0,
+        created_by=user,
+    )
+
+    return JsonResponse(
+        {
+            "message": "Assignment created successfully.",
+            "assignment": serialize_assignment(assignment),
+        },
+        status=201,
+    )
+
+
+@require_http_methods(["GET", "PUT", "PATCH", "DELETE"])
+@api_login_required
+def assignment_detail_view(request, assignment_id: int):
+    """Retrieve, update, or delete a specific assignment."""
+    assignment = get_object_or_404(Assignment.objects.select_related("course"), pk=assignment_id)
+    user = request.user
+
+    if request.method == "GET":
+        if not _can_view_assignment(user, assignment):
+            return JsonResponse(
+                {"error": "You do not have permission to view this assignment."},
+                status=403,
+            )
+        return JsonResponse({"assignment": serialize_assignment(assignment)})
+
+    if not _can_manage_course(user, assignment.course):
+        return JsonResponse(
+            {"error": "You do not have permission to modify this assignment."},
+            status=403,
+        )
+
+    if request.method == "DELETE":
+        title = assignment.title
+        old_name = assignment.reference_file.name if assignment.reference_file else None
+        storage = assignment.reference_file.storage if assignment.reference_file else None
+        assignment.delete()
+        if storage and old_name:
+            storage.delete(old_name)
+        return JsonResponse({"message": f"Assignment '{title}' deleted."})
+
+    # PUT / PATCH
+    data, error_response = parse_json_body(request)
+    if error_response:
+        return error_response
+
+    errors = {}
+    if "title" in data:
+        title = str(data.get("title", "")).strip()
+        if not title:
+            errors["title"] = "Assignment title is required."
+        else:
+            assignment.title = title
+
+    if "description" in data:
+        assignment.description = str(data.get("description", "")).strip()
+
+    if "instructions" in data:
+        assignment.instructions = str(data.get("instructions", "")).strip()
+
+    if "deadline" in data:
+        deadline, deadline_err = _parse_deadline(data.get("deadline"))
+        if deadline_err:
+            errors["deadline"] = deadline_err
+        else:
+            assignment.deadline = deadline
+
+    if "max_marks" in data:
+        marks, marks_err = _parse_max_marks(data.get("max_marks"))
+        if marks_err:
+            errors["max_marks"] = marks_err
+        else:
+            assignment.max_marks = marks
+
+    if "max_file_size_mb" in data:
+        size_mb, size_err = _parse_max_size_mb(data.get("max_file_size_mb"))
+        if size_err:
+            errors["max_file_size_mb"] = size_err
+        else:
+            assignment.max_file_size_mb = size_mb
+
+    if "allowed_extensions" in data:
+        ext_str = _normalize_extensions(data.get("allowed_extensions"))
+        if not ext_str:
+            errors["allowed_extensions"] = "Provide at least one valid file extension."
+        else:
+            assignment.allowed_extensions = ext_str
+
+    if "allow_late_submission" in data:
+        assignment.allow_late_submission = _parse_bool(data.get("allow_late_submission"))
+
+    if errors:
+        return JsonResponse(
+            {"error": "Please fix the validation errors.", "errors": errors},
+            status=400,
+        )
+
+    assignment.save()
+    return JsonResponse(
+        {
+            "message": "Assignment updated successfully.",
+            "assignment": serialize_assignment(assignment),
+        }
+    )
+
+
+@require_http_methods(["POST", "DELETE"])
+@api_login_required
+def reference_file_view(request, assignment_id: int):
+    """Upload/replace or remove an assignment's reference file."""
+    assignment = get_object_or_404(Assignment.objects.select_related("course"), pk=assignment_id)
+    if not _can_manage_course(request.user, assignment.course):
+        return JsonResponse(
+            {"error": "You do not have permission to modify this reference file."},
+            status=403,
+        )
+
+    if request.method == "DELETE":
+        if assignment.reference_file:
+            old_name = assignment.reference_file.name
+            storage = assignment.reference_file.storage
+            assignment.reference_file = None
+            assignment.reference_filename = ""
+            assignment.reference_file_size = 0
+            assignment.save(update_fields=["reference_file", "reference_filename", "reference_file_size", "updated_at"])
+            storage.delete(old_name)
+        return JsonResponse(
+            {
+                "message": "Reference file removed.",
+                "assignment": serialize_assignment(assignment),
+            }
+        )
+
+    uploaded = request.FILES.get("reference_file")
+    if not uploaded:
+        return JsonResponse({"error": "Please select a reference file to upload."}, status=400)
+
+    ref_err = _validate_reference_file(uploaded)
+    if ref_err:
+        return JsonResponse({"error": ref_err}, status=400)
+
+    old_name = assignment.reference_file.name if assignment.reference_file else None
+    storage = assignment.reference_file.storage if assignment.reference_file else None
+
+    assignment.reference_file = uploaded
+    assignment.reference_filename = Path(uploaded.name).name[:255]
+    assignment.reference_file_size = uploaded.size
+    assignment.save(update_fields=["reference_file", "reference_filename", "reference_file_size", "updated_at"])
+
+    if storage and old_name and old_name != assignment.reference_file.name:
+        storage.delete(old_name)
+
+    return JsonResponse(
+        {
+            "message": "Reference file updated.",
+            "assignment": serialize_assignment(assignment),
+        }
+    )
+
+
+@require_GET
+@api_login_required
+def download_reference_file_view(request, assignment_id: int):
+    """Serve an assignment's reference file to authorized users."""
+    assignment = get_object_or_404(Assignment.objects.select_related("course"), pk=assignment_id)
+    if not _can_view_assignment(request.user, assignment):
+        return JsonResponse(
+            {"error": "You do not have permission to download this reference file."},
+            status=403,
+        )
+
+    if not assignment.reference_file:
+        raise Http404("Reference file not found.")
+
+    try:
+        file_handle = assignment.reference_file.open("rb")
+    except FileNotFoundError as exc:
+        raise Http404("Reference file missing on server.") from exc
+
+    filename = assignment.reference_filename or Path(assignment.reference_file.name).name
+    content_type, _ = mimetypes.guess_type(filename)
+    response = FileResponse(
+        file_handle,
+        as_attachment=True,
+        filename=filename,
+        content_type=content_type or "application/octet-stream",
+    )
+    response["X-Content-Type-Options"] = "nosniff"
+    return response

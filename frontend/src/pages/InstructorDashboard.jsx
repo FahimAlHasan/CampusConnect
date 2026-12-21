@@ -6,17 +6,24 @@ import { apiRequest } from "../services/api";
 export default function InstructorDashboard() {
   const { user } = useAuth();
   const [courseCount, setCourseCount] = useState(null);
+  const [assignmentCount, setAssignmentCount] = useState(null);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const data = await apiRequest("/api/courses/");
-        if (active && typeof data.count === "number") {
-          setCourseCount(data.count);
+        const [coursesData, assignData] = await Promise.all([
+          apiRequest("/api/courses/"),
+          apiRequest("/api/assignments/?upcoming_only=true"),
+        ]);
+        if (active && typeof coursesData.count === "number") {
+          setCourseCount(coursesData.count);
+        }
+        if (active && typeof assignData.count === "number") {
+          setAssignmentCount(assignData.count);
         }
       } catch {
-        // Leave placeholder
+        // Leave placeholders
       }
     })();
     return () => {
@@ -57,8 +64,22 @@ export default function InstructorDashboard() {
           </Link>
         </div>
 
+        <div className="col-sm-6 col-xl-3">
+          <Link to="/assignments" className="text-decoration-none text-reset">
+            <div className="cc-card p-3 h-100">
+              <div className="d-flex align-items-center justify-content-between mb-2">
+                <span className="small text-secondary fw-semibold">Active Assignments</span>
+                <i className="bi bi-file-earmark-text text-primary" aria-hidden="true" />
+              </div>
+              <div className="h4 fw-bold mb-1">
+                {assignmentCount !== null ? assignmentCount : "—"}
+              </div>
+              <div className="small text-secondary">Upcoming deadlines</div>
+            </div>
+          </Link>
+        </div>
+
         {[
-          { label: "Active Assignments", icon: "bi-file-earmark-text", note: "Available in Feature 8" },
           { label: "Pending Submissions", icon: "bi-inbox", note: "Available in Feature 9" },
           { label: "Course Analytics", icon: "bi-graph-up", note: "Available in Feature 15" },
         ].map((card) => (
