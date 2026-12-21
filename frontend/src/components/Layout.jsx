@@ -1,71 +1,115 @@
 import { useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
+import { getDashboardPath, useAuth } from "../contexts/AuthContext";
 import { useTheme } from "../contexts/ThemeContext";
 
-const NAV_ITEMS = [
-  { to: "/", label: "Overview", icon: "bi-grid-1x2" },
-];
+const ROLE_COMING_SOON = {
+  student: [
+    { label: "Courses", icon: "bi-book" },
+    { label: "Assignments", icon: "bi-file-earmark-text" },
+    { label: "Grades", icon: "bi-award" },
+    { label: "Calendar", icon: "bi-calendar3" },
+    { label: "Analytics", icon: "bi-bar-chart" },
+  ],
+  instructor: [
+    { label: "Courses", icon: "bi-journal-bookmark" },
+    { label: "Assignments", icon: "bi-file-earmark-text" },
+    { label: "Submissions", icon: "bi-inbox" },
+    { label: "Calendar", icon: "bi-calendar3" },
+    { label: "Analytics", icon: "bi-graph-up" },
+  ],
+  admin: [
+    { label: "Users & Approvals", icon: "bi-people" },
+    { label: "Courses", icon: "bi-building" },
+    { label: "Announcements", icon: "bi-megaphone" },
+    { label: "Calendar", icon: "bi-calendar3" },
+    { label: "Analytics", icon: "bi-bar-chart-line" },
+  ],
+};
 
 export default function Layout({ children, title = "CampusConnect" }) {
+  const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
+  const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   const closeSidebar = () => setSidebarOpen(false);
+  const dashboardPath = user ? getDashboardPath(user.role) : "/";
+  const comingSoon = ROLE_COMING_SOON[user?.role] || [];
+
+  const handleLogout = async () => {
+    await logout();
+    navigate("/login", { replace: true });
+  };
 
   return (
     <div className="cc-shell">
       {sidebarOpen && <div className="cc-sidebar-backdrop d-lg-none" onClick={closeSidebar} />}
 
       <aside className={`cc-sidebar ${sidebarOpen ? "open" : ""}`} aria-label="Main navigation">
-        <a href="/" className="cc-sidebar-brand">
+        <NavLink to={dashboardPath} className="cc-sidebar-brand" onClick={closeSidebar}>
           <span className="cc-brand-badge">
             <i className="bi bi-mortarboard-fill" aria-hidden="true" />
           </span>
           <span>CampusConnect</span>
-        </a>
+        </NavLink>
 
         <nav className="p-3 d-flex flex-column gap-1 flex-grow-1">
           <div className="small text-uppercase text-secondary fw-semibold px-2 mb-1">
             Platform
           </div>
-          {NAV_ITEMS.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end
-              className={({ isActive }) => `cc-nav-link ${isActive ? "active" : ""}`}
-              onClick={closeSidebar}
-            >
-              <i className={`bi ${item.icon}`} aria-hidden="true" />
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
+          <NavLink
+            to={dashboardPath}
+            end
+            className={({ isActive }) => `cc-nav-link ${isActive ? "active" : ""}`}
+            onClick={closeSidebar}
+          >
+            <i className="bi bi-grid-1x2" aria-hidden="true" />
+            <span>Dashboard</span>
+          </NavLink>
 
-          <div className="small text-uppercase text-secondary fw-semibold px-2 mt-4 mb-1">
-            Coming Next
-          </div>
-          <div className="cc-nav-link opacity-50 pe-none">
-            <i className="bi bi-book" aria-hidden="true" />
-            <span>Courses</span>
-          </div>
-          <div className="cc-nav-link opacity-50 pe-none">
-            <i className="bi bi-file-earmark-text" aria-hidden="true" />
-            <span>Assignments</span>
-          </div>
-          <div className="cc-nav-link opacity-50 pe-none">
-            <i className="bi bi-calendar3" aria-hidden="true" />
-            <span>Calendar</span>
-          </div>
-          <div className="cc-nav-link opacity-50 pe-none">
-            <i className="bi bi-bar-chart" aria-hidden="true" />
-            <span>Analytics</span>
-          </div>
+          <NavLink
+            to="/status"
+            className={({ isActive }) => `cc-nav-link ${isActive ? "active" : ""}`}
+            onClick={closeSidebar}
+          >
+            <i className="bi bi-activity" aria-hidden="true" />
+            <span>System Status</span>
+          </NavLink>
+
+          {comingSoon.length > 0 && (
+            <>
+              <div className="small text-uppercase text-secondary fw-semibold px-2 mt-4 mb-1">
+                Coming Next
+              </div>
+              {comingSoon.map((item) => (
+                <div className="cc-nav-link opacity-50 pe-none" key={item.label}>
+                  <i className={`bi ${item.icon}`} aria-hidden="true" />
+                  <span>{item.label}</span>
+                </div>
+              ))}
+            </>
+          )}
         </nav>
 
-        <div className="p-3 border-top border-secondary-subtle small text-secondary">
-          <div className="fw-semibold text-body">Foundation Ready</div>
-          <div>Django + React + Bootstrap 5</div>
-        </div>
+        {user && (
+          <div className="p-3 border-top border-secondary-subtle">
+            <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+              <div className="text-truncate">
+                <div className="fw-semibold small text-truncate">{user.full_name}</div>
+                <div className="text-secondary small text-capitalize">{user.role_label}</div>
+              </div>
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline-danger btn-sm w-100"
+              onClick={handleLogout}
+            >
+              <i className="bi bi-box-arrow-right me-2" aria-hidden="true" />
+              Sign Out
+            </button>
+          </div>
+        )}
       </aside>
 
       <div className="cc-main">
@@ -83,6 +127,11 @@ export default function Layout({ children, title = "CampusConnect" }) {
           </div>
 
           <div className="d-flex align-items-center gap-2">
+            {user && (
+              <span className="badge text-bg-secondary d-none d-md-inline-block text-capitalize">
+                {user.role_label}
+              </span>
+            )}
             <button
               type="button"
               className="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-2"

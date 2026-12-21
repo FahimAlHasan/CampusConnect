@@ -57,10 +57,13 @@ Open SQL Shell (`psql`) or run `C:\Program Files\PostgreSQL\19\bin\psql.exe -U p
 ```sql
 CREATE DATABASE campusconnect;
 CREATE USER campusconnect_user WITH PASSWORD 'your_local_password';
+ALTER USER campusconnect_user CREATEDB;
 GRANT ALL PRIVILEGES ON DATABASE campusconnect TO campusconnect_user;
 \c campusconnect
 GRANT ALL ON SCHEMA public TO campusconnect_user;
 ```
+
+*(Note: `CREATEDB` lets Django's test runner create and remove a temporary `test_campusconnect` database during local testing.)*
 
 Put matching `DB_NAME`, `DB_USER`, and `DB_PASSWORD` values in your root `.env`.
 

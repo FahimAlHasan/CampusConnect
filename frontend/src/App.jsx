@@ -1,32 +1,91 @@
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
+import ProtectedRoute from "./components/ProtectedRoute";
+import { AuthProvider, getDashboardPath, useAuth } from "./contexts/AuthContext";
 import { ThemeProvider } from "./contexts/ThemeContext";
+import AdminDashboard from "./pages/AdminDashboard";
 import HomePage from "./pages/HomePage";
+import InstructorDashboard from "./pages/InstructorDashboard";
+import LoginPage from "./pages/LoginPage";
+import RegisterPage from "./pages/RegisterPage";
+import StudentDashboard from "./pages/StudentDashboard";
+
+function RootRedirect() {
+  const { user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="d-flex justify-content-center align-items-center min-vh-100">
+        <div className="spinner-border text-primary" role="status" aria-hidden="true" />
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <Navigate to="/login" replace />;
+  }
+
+  return <Navigate to={getDashboardPath(user.role)} replace />;
+}
 
 export default function App() {
   return (
     <ThemeProvider>
-      <BrowserRouter>
-        <Layout title="Overview">
+      <AuthProvider>
+        <BrowserRouter>
           <Routes>
-            <Route path="/" element={<HomePage />} />
+            <Route path="/" element={<RootRedirect />} />
+            <Route path="/login" element={<LoginPage />} />
+            <Route path="/register" element={<RegisterPage />} />
+
             <Route
-              path="*"
+              path="/student"
               element={
-                <div className="cc-card p-4">
-                  <h2 className="h5 fw-semibold mb-2">Page not found</h2>
-                  <p className="text-secondary mb-3">
-                    This route will be enabled as more CampusConnect features are implemented.
-                  </p>
-                  <a href="/" className="btn btn-primary btn-sm">
-                    Back to Overview
-                  </a>
-                </div>
+                <ProtectedRoute allowedRoles={["student"]}>
+                  <Layout title="Student Dashboard">
+                    <StudentDashboard />
+                  </Layout>
+                </ProtectedRoute>
               }
             />
+
+            <Route
+              path="/instructor"
+              element={
+                <ProtectedRoute allowedRoles={["instructor"]}>
+                  <Layout title="Instructor Dashboard">
+                    <InstructorDashboard />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/admin-dashboard"
+              element={
+                <ProtectedRoute allowedRoles={["admin"]}>
+                  <Layout title="Administrator Dashboard">
+                    <AdminDashboard />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/status"
+              element={
+                <ProtectedRoute allowedRoles={["student", "instructor", "admin"]}>
+                  <Layout title="System Status">
+                    <HomePage />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+
+            <Route path="*" element={<RootRedirect />} />
           </Routes>
-        </Layout>
-      </BrowserRouter>
+        </BrowserRouter>
+      </AuthProvider>
     </ThemeProvider>
   );
 }
