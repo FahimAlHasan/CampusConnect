@@ -1,16 +1,25 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../contexts/AuthContext";
 import { apiRequest } from "../services/api";
+
+function formatFileSize(bytes) {
+  if (!bytes && bytes !== 0) return "—";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 export default function CourseDetailPage() {
   const { courseId } = useParams();
   const { user } = useAuth();
   const isStudent = user.role === "student";
   const canManage = user.role === "admin" || user.role === "instructor";
+  const materialFileRef = useRef(null);
 
   const [course, setCourse] = useState(null);
   const [students, setStudents] = useState([]);
+  const [materials, setMaterials] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [feedback, setFeedback] = useState({ type: "", text: "" });
@@ -25,6 +34,12 @@ export default function CourseDetailPage() {
   const [availableStudents, setAvailableStudents] = useState([]);
   const [enrollingId, setEnrollingId] = useState(null);
 
+  // Upload Material Modal
+  const [matModalOpen, setMatModalOpen] = useState(false);
+  const [matForm, setMatForm] = useState({ title: "", description: "", file: null });
+  const [matErrors, setMatErrors] = useState({});
+  const [uploadingMat, setUploadingMat] = useState(false);
+
   const loadCourse = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -32,8 +47,17 @@ export default function CourseDetailPage() {
       const data = await apiRequest(`/api/courses/${courseId}/`);
       setCourse(data.course);
       if (canManage) {
-        const sData = await apiRequest(`/api/courses/${courseId}/students/`);
+        const [sData, mData] = await Promise.all([
+          apiRequest(`/api/courses/${courseId}/students/`),
+          apiRequest(`/api/courses/${courseId}/materials/`),
+        ]);
         setStudents(sData.students || []);
+        setMaterials(mData.materials || []);
+      } else if (data.course?.is_enrolled) {
+        const mData = await apiRequest(`/api/courses/${courseId}/materials/`);
+        setMaterials(mData.materials || []);
+      } else {
+        setMaterials([]);
       }
     } catch (err) {
       setError(err.message || "Could not load course details.");
@@ -137,6 +161,52 @@ export default function CourseDetailPage() {
       await loadCourse();
     } catch (err) {
       setFeedback({ type: "danger", text: err.message || "Failed to remove student." });
+    }
+  };
+
+  const handleUploadMaterial = async (event) => {
+    event.preventDefault();
+    setUploadingMat(true);
+    setMatErrors({});
+
+    const formData = new FormData();
+    formData.append("title", matForm.title.trim());
+    formData.append("description", matForm.description.trim());
+    if (matForm.file) {
+      formData.append("file", matForm.file);
+    }
+
+    try {
+      const data = await apiRequest(`/api/courses/${courseId}/materials/`, {
+        method: "POST",
+        body: formData,
+      });
+      setMatModalOpen(false);
+      setMatForm({ title: "", description: "", file: null });
+      if (materialFileRef.current) materialFileRef.current.value = "";
+      setFeedback({ type: "success", text: data.message });
+      await loadCourse();
+    } catch (err) {
+      if (err.data?.errors) {
+        setMatErrors(err.data.errors);
+      } else {
+        setFeedback({ type: "danger", text: err.message || "Failed to upload material." });
+      }
+    } finally {
+      setUploadingMat(false);
+    }
+  };
+
+  const handleDeleteMaterial = async (material) => {
+    try {
+      const data = await apiRequest(
+        `/api/courses/${courseId}/materials/${material.id}/`,
+        { method: "DELETE" }
+      );
+      setFeedback({ type: "warning", text: data.message });
+      await loadCourse();
+    } catch (err) {
+      setFeedback({ type: "danger", text: err.message || "Failed to delete material." });
     }
   };
 
@@ -285,10 +355,6 @@ export default function CourseDetailPage() {
                 <h3 className="h6 fw-semibold mb-3">Upcoming Course Sections</h3>
                 <ul className="list-unstyled small text-secondary d-flex flex-column gap-2 mb-0">
                   <li>
-                    <i className="bi bi-folder me-2" aria-hidden="true" />
-                    Course materials &amp; downloads — Feature 7
-                  </li>
-                  <li>
                     <i className="bi bi-file-earmark-text me-2" aria-hidden="true" />
                     Assignments &amp; submissions — Features 8 &amp; 9
                   </li>
@@ -301,6 +367,85 @@ export default function CourseDetailPage() {
             )}
           </div>
         </div>
+      </div>
+
+      {/* Course Materials */}
+      <div className="cc-card overflow-hidden mb-4">
+        <div className="p-3 p-md-4 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 border-bottom border-secondary-subtle">
+          <div>
+            <h3 className="h5 fw-semibold mb-0">
+              Course Materials {canManage || course.is_enrolled ? `(${materials.length})` : ""}
+            </h3>
+            <p className="text-secondary small mb-0">
+              Lecture notes, slides, and reference files for {course.code}.
+            </p>
+          </div>
+          {canManage && (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm align-self-start align-self-sm-center"
+              onClick={() => {
+                setMatForm({ title: "", description: "", file: null });
+                setMatErrors({});
+                setMatModalOpen(true);
+              }}
+            >
+              <i className="bi bi-upload me-2" aria-hidden="true" />
+              Upload Material
+            </button>
+          )}
+        </div>
+
+        {isStudent && !course.is_enrolled ? (
+          <div className="p-4 text-center text-secondary small">
+            <i className="bi bi-lock me-2" aria-hidden="true" />
+            Enroll in this course to view and download its materials.
+          </div>
+        ) : materials.length === 0 ? (
+          <div className="p-4 text-center text-secondary small">
+            No course materials have been uploaded yet.
+          </div>
+        ) : (
+          <div className="list-group list-group-flush">
+            {materials.map((mat) => (
+              <div
+                key={mat.id}
+                className="list-group-item d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 py-3"
+              >
+                <div className="d-flex align-items-start gap-3">
+                  <div className="rounded bg-body-secondary p-2 text-primary">
+                    <i className="bi bi-file-earmark-arrow-down fs-5" aria-hidden="true" />
+                  </div>
+                  <div>
+                    <div className="fw-semibold">{mat.title}</div>
+                    {mat.description && <div className="small text-secondary">{mat.description}</div>}
+                    <div className="small text-secondary mt-1">
+                      <span>{mat.original_filename}</span>
+                      <span> · {formatFileSize(mat.file_size)}</span>
+                      <span> · Uploaded by {mat.uploaded_by}</span>
+                    </div>
+                  </div>
+                </div>
+                <div className="d-flex gap-2 flex-shrink-0">
+                  <a href={mat.download_url} className="btn btn-outline-primary btn-sm">
+                    <i className="bi bi-download me-1" aria-hidden="true" />
+                    Download
+                  </a>
+                  {canManage && (
+                    <button
+                      type="button"
+                      className="btn btn-outline-danger btn-sm"
+                      onClick={() => handleDeleteMaterial(mat)}
+                      title="Delete material"
+                    >
+                      <i className="bi bi-trash" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Instructor/Admin Enrolled Students Management */}
@@ -370,6 +515,76 @@ export default function CourseDetailPage() {
                 )}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Upload Material Modal */}
+      {matModalOpen && (
+        <div className="modal d-block" tabIndex="-1" style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <form className="modal-content" onSubmit={handleUploadMaterial} noValidate>
+              <div className="modal-header">
+                <h5 className="modal-title fw-semibold">Upload Course Material</h5>
+                <button
+                  type="button"
+                  className="btn-close"
+                  onClick={() => setMatModalOpen(false)}
+                  aria-label="Close"
+                />
+              </div>
+              <div className="modal-body">
+                <div className="mb-3">
+                  <label className="form-label fw-medium">Title</label>
+                  <input
+                    type="text"
+                    className={`form-control ${matErrors.title ? "is-invalid" : ""}`}
+                    placeholder="e.g. Week 1 — Lecture Slides"
+                    value={matForm.title}
+                    onChange={(e) => setMatForm({ ...matForm, title: e.target.value })}
+                    required
+                  />
+                  {matErrors.title && <div className="invalid-feedback">{matErrors.title}</div>}
+                </div>
+                <div className="mb-3">
+                  <label className="form-label fw-medium">
+                    Description <span className="text-secondary fw-normal">(optional)</span>
+                  </label>
+                  <textarea
+                    className="form-control"
+                    rows={2}
+                    value={matForm.description}
+                    onChange={(e) => setMatForm({ ...matForm, description: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <label className="form-label fw-medium">File</label>
+                  <input
+                    ref={materialFileRef}
+                    type="file"
+                    className={`form-control ${matErrors.file ? "is-invalid" : ""}`}
+                    onChange={(e) => setMatForm({ ...matForm, file: e.target.files?.[0] || null })}
+                    required
+                  />
+                  {matErrors.file && <div className="invalid-feedback">{matErrors.file}</div>}
+                  <div className="form-text">
+                    PDF, DOC/DOCX, PPT/PPTX, XLS/XLSX, TXT, CSV, ZIP, PNG, JPG · Max 15 MB
+                  </div>
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={() => setMatModalOpen(false)}
+                >
+                  Cancel
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={uploadingMat}>
+                  {uploadingMat ? "Uploading..." : "Upload"}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

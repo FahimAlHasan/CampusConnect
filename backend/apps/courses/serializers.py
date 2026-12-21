@@ -62,3 +62,22 @@ def serialize_enrollment(enrollment) -> dict:
         "method_label": enrollment.get_method_display(),
         "enrolled_at": enrollment.enrolled_at.isoformat() if enrollment.enrolled_at else None,
     }
+
+
+def serialize_material(material) -> dict:
+    uploaded_by = material.uploaded_by
+    return {
+        "id": material.id,
+        "course_id": material.course_id,
+        "title": material.title,
+        "description": material.description,
+        "original_filename": material.original_filename,
+        "file_size": material.file_size,
+        "download_url": f"/api/courses/{material.course_id}/materials/{material.id}/download/",
+        "uploaded_by": (
+            uploaded_by.get_full_name().strip() or uploaded_by.username
+            if uploaded_by
+            else "Unknown"
+        ),
+        "created_at": material.created_at.isoformat() if material.created_at else None,
+    }

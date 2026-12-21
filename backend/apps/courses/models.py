@@ -2,6 +2,8 @@
 
 import secrets
 import string
+import uuid
+from pathlib import Path
 
 from django.conf import settings
 from django.db import models
@@ -12,6 +14,12 @@ ENROLLMENT_CODE_ALPHABET = string.ascii_uppercase + string.digits
 def generate_enrollment_code(length: int = 8) -> str:
     """Generate a random uppercase alphanumeric enrollment code."""
     return "".join(secrets.choice(ENROLLMENT_CODE_ALPHABET) for _ in range(length))
+
+
+def material_upload_path(instance, filename: str) -> str:
+    """Store course material files under a UUID filename to avoid collisions/path traversal."""
+    ext = Path(filename).suffix.lower()
+    return f"course_materials/{instance.course_id}/{uuid.uuid4().hex}{ext}"
 
 
 class Course(models.Model):
@@ -96,3 +104,32 @@ class Enrollment(models.Model):
 
     def __str__(self):
         return f"{self.student.username} -> {self.course.code}"
+
+
+class CourseMaterial(models.Model):
+    """Downloadable lecture notes, slides, or reference files attached to a course."""
+
+    course = models.ForeignKey(
+        Course,
+        on_delete=models.CASCADE,
+        related_name="materials",
+    )
+    title = models.CharField(max_length=200)
+    description = models.TextField(blank=True)
+    file = models.FileField(upload_to=material_upload_path)
+    original_filename = models.CharField(max_length=255)
+    file_size = models.PositiveBigIntegerField(default=0)
+    uploaded_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="uploaded_materials",
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.course.code}: {self.title}"
