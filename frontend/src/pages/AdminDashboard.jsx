@@ -6,14 +6,21 @@ import { apiRequest } from "../services/api";
 export default function AdminDashboard() {
   const { user } = useAuth();
   const [summary, setSummary] = useState(null);
+  const [courseCount, setCourseCount] = useState(null);
 
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const data = await apiRequest("/api/admin/users/");
-        if (active && data.summary) {
-          setSummary(data.summary);
+        const [usersData, coursesData] = await Promise.all([
+          apiRequest("/api/admin/users/"),
+          apiRequest("/api/courses/"),
+        ]);
+        if (active && usersData.summary) {
+          setSummary(usersData.summary);
+        }
+        if (active && typeof coursesData.count === "number") {
+          setCourseCount(coursesData.count);
         }
       } catch {
         // Leave placeholders if request fails
@@ -75,14 +82,16 @@ export default function AdminDashboard() {
         </div>
 
         <div className="col-sm-6 col-xl-3">
-          <div className="cc-card p-3 h-100">
-            <div className="d-flex align-items-center justify-content-between mb-2">
-              <span className="small text-secondary fw-semibold">Active Courses</span>
-              <i className="bi bi-building text-secondary" aria-hidden="true" />
+          <Link to="/courses" className="text-decoration-none text-reset">
+            <div className="cc-card p-3 h-100">
+              <div className="d-flex align-items-center justify-content-between mb-2">
+                <span className="small text-secondary fw-semibold">Total Courses</span>
+                <i className="bi bi-building text-info" aria-hidden="true" />
+              </div>
+              <div className="h4 fw-bold mb-1">{courseCount !== null ? courseCount : "—"}</div>
+              <div className="small text-secondary">Manage courses &amp; instructors</div>
             </div>
-            <div className="h4 fw-bold mb-1">—</div>
-            <div className="small text-secondary">Available in Feature 5</div>
-          </div>
+          </Link>
         </div>
 
         <div className="col-sm-6 col-xl-3">

@@ -5,21 +5,18 @@ import { useTheme } from "../contexts/ThemeContext";
 
 const ROLE_COMING_SOON = {
   student: [
-    { label: "Courses", icon: "bi-book" },
     { label: "Assignments", icon: "bi-file-earmark-text" },
     { label: "Grades", icon: "bi-award" },
     { label: "Calendar", icon: "bi-calendar3" },
     { label: "Analytics", icon: "bi-bar-chart" },
   ],
   instructor: [
-    { label: "Courses", icon: "bi-journal-bookmark" },
     { label: "Assignments", icon: "bi-file-earmark-text" },
     { label: "Submissions", icon: "bi-inbox" },
     { label: "Calendar", icon: "bi-calendar3" },
     { label: "Analytics", icon: "bi-graph-up" },
   ],
   admin: [
-    { label: "Courses", icon: "bi-building" },
     { label: "Announcements", icon: "bi-megaphone" },
     { label: "Calendar", icon: "bi-calendar3" },
     { label: "Analytics", icon: "bi-bar-chart-line" },
@@ -65,6 +62,15 @@ export default function Layout({ children, title = "CampusConnect" }) {
           >
             <i className="bi bi-grid-1x2" aria-hidden="true" />
             <span>Dashboard</span>
+          </NavLink>
+
+          <NavLink
+            to="/courses"
+            className={({ isActive }) => `cc-nav-link ${isActive ? "active" : ""}`}
+            onClick={closeSidebar}
+          >
+            <i className="bi bi-journal-bookmark" aria-hidden="true" />
+            <span>Courses</span>
           </NavLink>
 
           {user?.role === "admin" && (

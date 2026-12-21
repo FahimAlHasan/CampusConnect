@@ -10,6 +10,7 @@ urlpatterns = [
     path("api/auth/", include("apps.accounts.urls")),
     path("api/profile/", include("apps.accounts.profile_urls")),
     path("api/admin/users/", include("apps.accounts.admin_urls")),
+    path("api/courses/", include("apps.courses.urls")),
     path("api/", include("apps.core.urls")),
     # Catch-all route so React Router handles client-side paths.
     # Excludes api/, admin/, static/, and media/ prefixes.
