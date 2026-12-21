@@ -1,8 +1,15 @@
 """Serialization helpers for User records."""
 
+from pathlib import Path
+
 
 def serialize_user(user) -> dict:
     """Return a safe, JSON-serializable representation of a user (never includes password)."""
+    profile_picture_url = (
+        f"/api/profile/avatar/{user.id}/?v={Path(user.profile_picture.name).stem}"
+        if user.profile_picture
+        else ""
+    )
     return {
         "id": user.id,
         "username": user.username,
@@ -19,5 +26,6 @@ def serialize_user(user) -> dict:
         "department": user.department,
         "semester": user.semester,
         "designation": user.designation,
+        "profile_picture_url": profile_picture_url,
         "date_joined": user.date_joined.isoformat() if user.date_joined else None,
     }

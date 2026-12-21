@@ -7,6 +7,7 @@ import AdminDashboard from "./pages/AdminDashboard";
 import HomePage from "./pages/HomePage";
 import InstructorDashboard from "./pages/InstructorDashboard";
 import LoginPage from "./pages/LoginPage";
+import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
 import StudentDashboard from "./pages/StudentDashboard";
 
@@ -66,6 +67,17 @@ export default function App() {
                 <ProtectedRoute allowedRoles={["admin"]}>
                   <Layout title="Administrator Dashboard">
                     <AdminDashboard />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/profile"
+              element={
+                <ProtectedRoute allowedRoles={["student", "instructor", "admin"]}>
+                  <Layout title="Profile & Settings">
+                    <ProfilePage />
                   </Layout>
                 </ProtectedRoute>
               }

@@ -69,6 +69,15 @@ export default function Layout({ children, title = "CampusConnect" }) {
           </NavLink>
 
           <NavLink
+            to="/profile"
+            className={({ isActive }) => `cc-nav-link ${isActive ? "active" : ""}`}
+            onClick={closeSidebar}
+          >
+            <i className="bi bi-person-circle" aria-hidden="true" />
+            <span>Profile &amp; Settings</span>
+          </NavLink>
+
+          <NavLink
             to="/status"
             className={({ isActive }) => `cc-nav-link ${isActive ? "active" : ""}`}
             onClick={closeSidebar}
@@ -94,7 +103,23 @@ export default function Layout({ children, title = "CampusConnect" }) {
 
         {user && (
           <div className="p-3 border-top border-secondary-subtle">
-            <div className="d-flex align-items-center justify-content-between gap-2 mb-2">
+            <div className="d-flex align-items-center gap-2 mb-2">
+              {user.profile_picture_url ? (
+                <img
+                  src={user.profile_picture_url}
+                  alt=""
+                  className="rounded-circle object-fit-cover border flex-shrink-0"
+                  style={{ width: 34, height: 34 }}
+                />
+              ) : (
+                <div
+                  className="rounded-circle bg-primary text-white d-inline-flex align-items-center justify-content-center fw-semibold small flex-shrink-0"
+                  style={{ width: 34, height: 34 }}
+                  aria-hidden="true"
+                >
+                  {(user.full_name || user.username || "U").slice(0, 1).toUpperCase()}
+                </div>
+              )}
               <div className="text-truncate">
                 <div className="fw-semibold small text-truncate">{user.full_name}</div>
                 <div className="text-secondary small text-capitalize">{user.role_label}</div>

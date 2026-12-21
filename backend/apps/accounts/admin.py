@@ -34,6 +34,7 @@ class UserAdmin(DjangoUserAdmin):
                     "department",
                     "semester",
                     "designation",
+                    "profile_picture",
                 )
             },
         ),

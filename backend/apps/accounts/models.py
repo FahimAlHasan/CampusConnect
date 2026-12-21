@@ -1,7 +1,16 @@
 """Custom User model for CampusConnect."""
 
+import uuid
+from pathlib import Path
+
 from django.contrib.auth.models import AbstractUser, UserManager as DjangoUserManager
 from django.db import models
+
+
+def avatar_upload_path(instance, filename: str) -> str:
+    """Store avatars under a UUID filename to avoid collisions and path traversal."""
+    ext = Path(filename).suffix.lower() or ".png"
+    return f"avatars/{uuid.uuid4().hex}{ext}"
 
 
 class UserManager(DjangoUserManager):
@@ -56,6 +65,11 @@ class User(AbstractUser):
     department = models.CharField(max_length=120, blank=True)
     semester = models.CharField(max_length=50, blank=True)
     designation = models.CharField(max_length=120, blank=True)
+    profile_picture = models.ImageField(
+        upload_to=avatar_upload_path,
+        null=True,
+        blank=True,
+    )
 
     objects = UserManager()
 

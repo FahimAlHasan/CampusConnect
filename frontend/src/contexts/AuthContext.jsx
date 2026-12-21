@@ -105,6 +105,7 @@ export function AuthProvider({ children }) {
         register,
         logout,
         refreshUser,
+        updateUser: setUser,
       }}
     >
       {children}
