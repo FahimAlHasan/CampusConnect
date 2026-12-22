@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { getDashboardPath, useAuth } from "../contexts/AuthContext";
 import { useTheme } from "../contexts/ThemeContext";
 import { apiRequest } from "../services/api";
@@ -20,8 +20,14 @@ export default function Layout({ children, title = "CampusConnect" }) {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
+  const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
+  const [searchText, setSearchText] = useState("");
+
+  useEffect(() => {
+    setSearchText(new URLSearchParams(location.search).get("q") || "");
+  }, [location.search]);
 
   const closeSidebar = () => setSidebarOpen(false);
   const dashboardPath = user ? getDashboardPath(user.role) : "/";
@@ -48,6 +54,11 @@ export default function Layout({ children, title = "CampusConnect" }) {
   const handleLogout = async () => {
     await logout();
     navigate("/login", { replace: true });
+  };
+
+  const handleSearch = (event) => {
+    event.preventDefault();
+    navigate(`/search?q=${encodeURIComponent(searchText.trim())}`);
   };
 
   return (
@@ -226,6 +237,23 @@ export default function Layout({ children, title = "CampusConnect" }) {
           </div>
 
           <div className="d-flex align-items-center gap-2">
+            <form className="d-flex me-1" role="search" onSubmit={handleSearch}>
+              <label className="visually-hidden" htmlFor="global-search-input">Search CampusConnect</label>
+              <div className="input-group input-group-sm" style={{ width: "clamp(150px, 24vw, 270px)" }}>
+                <input
+                  id="global-search-input"
+                  type="search"
+                  className="form-control"
+                  placeholder="Search courses, assignments..."
+                  value={searchText}
+                  onChange={(event) => setSearchText(event.target.value)}
+                  maxLength={100}
+                />
+                <button className="btn btn-outline-primary" type="submit" aria-label="Search">
+                  <i className="bi bi-search" aria-hidden="true" />
+                </button>
+              </div>
+            </form>
             {user && (
               <span className="badge text-bg-secondary d-none d-md-inline-block text-capitalize">
                 {user.role_label}

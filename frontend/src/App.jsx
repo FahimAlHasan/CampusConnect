@@ -21,6 +21,7 @@ import RegisterPage from "./pages/RegisterPage";
 import StudentDashboard from "./pages/StudentDashboard";
 
 const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage"));
+const GlobalSearchPage = lazy(() => import("./pages/GlobalSearchPage"));
 
 function RootRedirect() {
   const { user, loading } = useAuth();
@@ -167,6 +168,19 @@ export default function App() {
                   <Layout title="Academic Analytics">
                     <Suspense fallback={<div className="cc-card p-5 text-center text-secondary">Loading analytics...</div>}>
                       <AnalyticsPage />
+                    </Suspense>
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/search"
+              element={
+                <ProtectedRoute allowedRoles={["student", "instructor", "admin"]}>
+                  <Layout title="Global Search">
+                    <Suspense fallback={<div className="cc-card p-5 text-center text-secondary">Loading search...</div>}>
+                      <GlobalSearchPage />
                     </Suspense>
                   </Layout>
                 </ProtectedRoute>

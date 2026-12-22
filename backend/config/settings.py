@@ -46,6 +46,7 @@ INSTALLED_APPS = [
     "apps.academic_calendar",
     "apps.analytics",
     "apps.reports",
+    "apps.global_search",
 ]
 
 MIDDLEWARE = [
