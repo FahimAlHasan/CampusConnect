@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { getDashboardPath, useAuth } from "../contexts/AuthContext";
 import { useTheme } from "../contexts/ThemeContext";
+import { apiRequest } from "../services/api";
 
 const ROLE_COMING_SOON = {
   student: [
@@ -25,10 +26,29 @@ export default function Layout({ children, title = "CampusConnect" }) {
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   const closeSidebar = () => setSidebarOpen(false);
   const dashboardPath = user ? getDashboardPath(user.role) : "/";
   const comingSoon = ROLE_COMING_SOON[user?.role] || [];
+
+  useEffect(() => {
+    let active = true;
+    const refreshUnread = async () => {
+      try {
+        const data = await apiRequest("/api/notifications/");
+        if (active) setUnreadNotifications(data.unread_count || 0);
+      } catch {
+        if (active) setUnreadNotifications(0);
+      }
+    };
+    refreshUnread();
+    window.addEventListener("campusconnect-notifications-updated", refreshUnread);
+    return () => {
+      active = false;
+      window.removeEventListener("campusconnect-notifications-updated", refreshUnread);
+    };
+  }, []);
 
   const handleLogout = async () => {
     await logout();
@@ -86,6 +106,16 @@ export default function Layout({ children, title = "CampusConnect" }) {
           >
             <i className="bi bi-megaphone" aria-hidden="true" />
             <span>Announcements</span>
+          </NavLink>
+
+          <NavLink
+            to="/notifications"
+            className={({ isActive }) => `cc-nav-link ${isActive ? "active" : ""}`}
+            onClick={closeSidebar}
+          >
+            <i className="bi bi-bell" aria-hidden="true" />
+            <span>Notifications</span>
+            {unreadNotifications > 0 && <span className="badge rounded-pill text-bg-primary ms-auto">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}
           </NavLink>
 
           {user?.role === "admin" && (

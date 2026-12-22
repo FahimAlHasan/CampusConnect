@@ -13,6 +13,7 @@ urlpatterns = [
     path("api/courses/", include("apps.courses.urls")),
     path("api/assignments/", include("apps.assignments.urls")),
     path("api/announcements/", include("apps.announcements.urls")),
+    path("api/notifications/", include("apps.notifications.urls")),
     path("api/", include("apps.core.urls")),
     # Catch-all route so React Router handles client-side paths.
     # Excludes api/, admin/, static/, and media/ prefixes.

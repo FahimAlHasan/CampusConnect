@@ -18,6 +18,8 @@ from apps.core.http import parse_json_body
 from apps.core.permissions import api_login_required
 from apps.courses.models import Course, Enrollment
 from apps.courses.views import _can_manage_course
+from apps.notifications.models import Notification
+from apps.notifications.services import notify_course_students, notify_users
 
 ALLOWED_REFERENCE_EXTENSIONS = {
     ".pdf",
@@ -229,6 +231,15 @@ def grade_submission_view(request, assignment_id: int, submission_id: int):
         remove_feedback or (feedback_file and old_feedback_name != submission.feedback_file.name)
     ):
         old_feedback_storage.delete(old_feedback_name)
+
+    notify_users(
+        [submission.student_id],
+        Notification.Type.GRADE,
+        f"Grade posted: {assignment.title}",
+        f"You received {marks:.2f} out of {assignment.max_marks} for {assignment.course.code}.",
+        f"/assignments/{assignment.id}",
+        f"grade:{submission.id}:{submission.graded_at.isoformat()}",
+    )
 
     return JsonResponse(
         {"message": "Grade and feedback saved.", "submission": serialize_submission(submission)}
@@ -481,6 +492,15 @@ def assignments_view(request):
         reference_filename=Path(ref_file.name).name[:255] if ref_file else "",
         reference_file_size=ref_file.size if ref_file else 0,
         created_by=user,
+    )
+
+    notify_course_students(
+        course,
+        Notification.Type.ASSIGNMENT,
+        "New assignment posted",
+        f"{assignment.title} is available in {course.code}.",
+        f"/assignments/{assignment.id}",
+        f"assignment:{assignment.id}",
     )
 
     return JsonResponse(

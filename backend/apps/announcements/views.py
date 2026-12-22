@@ -12,6 +12,8 @@ from apps.core.http import parse_json_body
 from apps.core.permissions import api_login_required
 from apps.courses.models import Course, Enrollment
 from apps.courses.views import _can_manage_course
+from apps.notifications.models import Notification
+from apps.notifications.services import notify_course_students, notify_platform_users
 
 
 def _can_manage_announcement(user, announcement):
@@ -90,6 +92,25 @@ def announcements_view(request):
         content=content,
         published_by=user,
     )
+    notification_message = f"{announcement.title} was posted."
+    notification_key = f"announcement:{announcement.id}"
+    if course:
+        notify_course_students(
+            course,
+            Notification.Type.ANNOUNCEMENT,
+            announcement.title,
+            notification_message,
+            "/announcements",
+            notification_key,
+        )
+    else:
+        notify_platform_users(
+            Notification.Type.ANNOUNCEMENT,
+            announcement.title,
+            notification_message,
+            "/announcements",
+            notification_key,
+        )
     return JsonResponse(
         {
             "message": "Announcement published.",
