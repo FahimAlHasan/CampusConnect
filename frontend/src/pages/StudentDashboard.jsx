@@ -7,6 +7,7 @@ export default function StudentDashboard() {
   const { user } = useAuth();
   const [enrolledCount, setEnrolledCount] = useState(null);
   const [upcomingCount, setUpcomingCount] = useState(null);
+  const [recentAnnouncement, setRecentAnnouncement] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -22,6 +23,8 @@ export default function StudentDashboard() {
         if (active && typeof assignData.count === "number") {
           setUpcomingCount(assignData.count);
         }
+        const announcementData = await apiRequest("/api/announcements/");
+        if (active) setRecentAnnouncement(announcementData.announcements?.[0] || null);
       } catch {
         // Leave placeholders
       }
@@ -78,8 +81,7 @@ export default function StudentDashboard() {
         </div>
 
         {[
-          { label: "Recent Grades", icon: "bi-award", note: "Available in Feature 10" },
-          { label: "Announcements", icon: "bi-megaphone", note: "Available in Feature 11" },
+          { label: "Recent Grades", icon: "bi-award", note: "Available in a later feature" },
         ].map((card) => (
           <div className="col-sm-6 col-xl-3" key={card.label}>
             <div className="cc-card p-3 h-100">
@@ -92,6 +94,20 @@ export default function StudentDashboard() {
             </div>
           </div>
         ))}
+        <div className="col-sm-6 col-xl-3">
+          <Link to="/announcements" className="text-decoration-none text-reset">
+            <div className="cc-card p-3 h-100">
+              <div className="d-flex align-items-center justify-content-between mb-2">
+                <span className="small text-secondary fw-semibold">Recent Announcement</span>
+                <i className="bi bi-megaphone text-primary" aria-hidden="true" />
+              </div>
+              <div className="fw-semibold mb-1 text-truncate">{recentAnnouncement?.title || "View announcements"}</div>
+              <div className="small text-secondary text-truncate">
+                {recentAnnouncement ? `${recentAnnouncement.is_platform_wide ? "Platform-wide" : recentAnnouncement.course_code} · ${new Date(recentAnnouncement.published_at).toLocaleDateString()}` : "No announcements yet"}
+              </div>
+            </div>
+          </Link>
+        </div>
       </div>
     </div>
   );

@@ -5,6 +5,7 @@ import { AuthProvider, getDashboardPath, useAuth } from "./contexts/AuthContext"
 import { ThemeProvider } from "./contexts/ThemeContext";
 import AdminDashboard from "./pages/AdminDashboard";
 import AdminUsersPage from "./pages/AdminUsersPage";
+import AnnouncementsPage from "./pages/AnnouncementsPage";
 import AssignmentDetailPage from "./pages/AssignmentDetailPage";
 import AssignmentsPage from "./pages/AssignmentsPage";
 import CourseDetailPage from "./pages/CourseDetailPage";
@@ -116,6 +117,17 @@ export default function App() {
                 <ProtectedRoute allowedRoles={["student", "instructor", "admin"]}>
                   <Layout title="Assignment Details">
                     <AssignmentDetailPage />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/announcements"
+              element={
+                <ProtectedRoute allowedRoles={["student", "instructor", "admin"]}>
+                  <Layout title="Announcements">
+                    <AnnouncementsPage />
                   </Layout>
                 </ProtectedRoute>
               }

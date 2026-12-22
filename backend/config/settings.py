@@ -41,6 +41,7 @@ INSTALLED_APPS = [
     "apps.accounts",
     "apps.courses",
     "apps.assignments",
+    "apps.announcements",
 ]
 
 MIDDLEWARE = [
