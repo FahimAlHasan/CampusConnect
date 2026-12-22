@@ -132,7 +132,13 @@ export default function AnalyticsPage() {
 
   return (
     <div className="container-fluid px-0">
-      <div className="mb-4"><h2 className="h4 fw-bold mb-1">Academic Analytics</h2><p className="small text-secondary mb-0">Performance and activity metrics based on available course data.</p></div>
+      <div className="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3 mb-4">
+        <div><h2 className="h4 fw-bold mb-1">Academic Analytics</h2><p className="small text-secondary mb-0">Performance and activity metrics based on available course data.</p></div>
+        {data && !loading && !error && <div className="d-flex gap-2 report-actions">
+          <a className="btn btn-outline-primary" href="/api/reports/export/?format=csv"><i className="bi bi-filetype-csv me-2" aria-hidden="true" />Export CSV</a>
+          <button className="btn btn-primary" type="button" onClick={() => window.print()}><i className="bi bi-filetype-pdf me-2" aria-hidden="true" />Print / Save PDF</button>
+        </div>}
+      </div>
       {loading ? <div className="cc-card p-5 text-center text-secondary"><span className="spinner-border spinner-border-sm me-2" role="status" />Loading analytics...</div> : error ? <div className="alert alert-danger" role="alert">{error}</div> : data?.role === "student" ? <StudentAnalytics data={data} /> : data?.role === "instructor" ? <InstructorAnalytics data={data} /> : data && <AdminAnalytics data={data} />}
     </div>
   );

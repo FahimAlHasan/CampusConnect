@@ -136,3 +136,33 @@ body {
     transform: translateX(0);
   }
 }
+
+@media print {
+  .cc-sidebar,
+  .cc-topbar,
+  .cc-sidebar-backdrop,
+  .report-actions {
+    display: none !important;
+  }
+
+  .cc-shell,
+  .cc-main,
+  .cc-main > main {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .cc-card {
+    break-inside: avoid;
+    box-shadow: none !important;
+  }
+
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+}
