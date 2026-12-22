@@ -9,4 +9,6 @@ urlpatterns = [
     path("<int:assignment_id>/", views.assignment_detail_view, name="assignment-detail"),
     path("<int:assignment_id>/reference-file/", views.reference_file_view, name="assignment-reference-file"),
     path("<int:assignment_id>/reference-file/download/", views.download_reference_file_view, name="assignment-reference-download"),
+    path("<int:assignment_id>/submissions/", views.submissions_view, name="assignment-submissions"),
+    path("<int:assignment_id>/submissions/<int:submission_id>/download/", views.download_submission_view, name="assignment-submission-download"),
 ]

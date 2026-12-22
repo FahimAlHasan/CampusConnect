@@ -12,8 +12,8 @@ from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_GET, require_http_methods
 
 from apps.accounts.models import User
-from apps.assignments.models import Assignment
-from apps.assignments.serializers import serialize_assignment
+from apps.assignments.models import Assignment, Submission
+from apps.assignments.serializers import serialize_assignment, serialize_submission
 from apps.core.http import parse_json_body
 from apps.core.permissions import api_login_required
 from apps.courses.models import Course, Enrollment
@@ -35,6 +35,118 @@ ALLOWED_REFERENCE_EXTENSIONS = {
     ".jpeg",
 }
 MAX_REFERENCE_SIZE_BYTES = 15 * 1024 * 1024  # 15 MB
+
+
+def _validate_submission_file(uploaded, assignment: Assignment):
+    extension = Path(uploaded.name).suffix.lower().lstrip(".")
+    allowed = assignment.allowed_extension_list()
+    if not extension or extension not in allowed:
+        return f"Unsupported file format. Allowed formats: {', '.join(allowed).upper()}."
+    max_size = assignment.max_file_size_mb * 1024 * 1024
+    if uploaded.size > max_size:
+        return f"File is too large. Maximum size is {assignment.max_file_size_mb} MB."
+    return None
+
+
+@require_http_methods(["GET", "POST"])
+@api_login_required
+def submissions_view(request, assignment_id: int):
+    """Return scoped submissions or accept/replace the current student's file."""
+    assignment = get_object_or_404(Assignment.objects.select_related("course"), pk=assignment_id)
+    user = request.user
+    if not _can_view_assignment(user, assignment):
+        return JsonResponse({"error": "You do not have permission to access these submissions."}, status=403)
+
+    if request.method == "GET":
+        submissions = Submission.objects.filter(assignment=assignment).select_related("student")
+        if user.role == User.Role.STUDENT:
+            submissions = submissions.filter(student=user)
+        items = [serialize_submission(item) for item in submissions]
+        return JsonResponse({"submissions": items, "count": len(items)})
+
+    if user.role != User.Role.STUDENT:
+        return JsonResponse({"error": "Only students can submit assignment files."}, status=403)
+
+    uploaded = request.FILES.get("file")
+    if uploaded is None:
+        return JsonResponse({"error": "Please select a file to submit."}, status=400)
+
+    now = timezone.now()
+    is_late = now > assignment.deadline
+    if is_late and not assignment.allow_late_submission:
+        return JsonResponse({"error": "The deadline has passed and late submissions are closed."}, status=400)
+
+    validation_error = _validate_submission_file(uploaded, assignment)
+    if validation_error:
+        return JsonResponse({"error": validation_error}, status=400)
+
+    previous = Submission.objects.filter(assignment=assignment, student=user).first()
+    if previous and now > assignment.deadline and not assignment.allow_late_submission:
+        return JsonResponse({"error": "Submissions can no longer be replaced after the deadline."}, status=400)
+
+    old_name = previous.file.name if previous and previous.file else None
+    storage = previous.file.storage if previous and previous.file else None
+    if previous:
+        previous.file = uploaded
+        previous.original_filename = Path(uploaded.name).name[:255]
+        previous.file_size = uploaded.size
+        previous.is_late = is_late
+        previous.save()
+        submission = previous
+    else:
+        submission = Submission.objects.create(
+            assignment=assignment,
+            student=user,
+            file=uploaded,
+            original_filename=Path(uploaded.name).name[:255],
+            file_size=uploaded.size,
+            is_late=is_late,
+        )
+
+    if storage and old_name and old_name != submission.file.name:
+        storage.delete(old_name)
+
+    return JsonResponse(
+        {
+            "message": "Submission replaced successfully." if previous else "Assignment submitted successfully.",
+            "submission": serialize_submission(submission),
+        },
+        status=200 if previous else 201,
+    )
+
+
+@require_GET
+@api_login_required
+def download_submission_view(request, assignment_id: int, submission_id: int):
+    """Download a submission by its owner or a manager of the assignment's course."""
+    assignment = get_object_or_404(Assignment.objects.select_related("course"), pk=assignment_id)
+    submission = get_object_or_404(
+        Submission.objects.select_related("student"),
+        pk=submission_id,
+        assignment=assignment,
+    )
+    user = request.user
+    if user.role == User.Role.STUDENT:
+        permitted = submission.student_id == user.id and _can_view_assignment(user, assignment)
+    else:
+        permitted = _can_manage_course(user, assignment.course)
+    if not permitted:
+        return JsonResponse({"error": "You do not have permission to download this submission."}, status=403)
+
+    try:
+        file_handle = submission.file.open("rb")
+    except FileNotFoundError as exc:
+        raise Http404("Submission file not found on server.") from exc
+
+    content_type, _ = mimetypes.guess_type(submission.original_filename)
+    response = FileResponse(
+        file_handle,
+        as_attachment=True,
+        filename=submission.original_filename,
+        content_type=content_type or "application/octet-stream",
+    )
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
 
 
 def _parse_bool(value, default=False) -> bool:
@@ -289,9 +401,16 @@ def assignment_detail_view(request, assignment_id: int):
         title = assignment.title
         old_name = assignment.reference_file.name if assignment.reference_file else None
         storage = assignment.reference_file.storage if assignment.reference_file else None
+        submission_files = [
+            (item.file.storage, item.file.name)
+            for item in Submission.objects.filter(assignment=assignment).only("file")
+            if item.file
+        ]
         assignment.delete()
         if storage and old_name:
             storage.delete(old_name)
+        for submission_storage, file_name in submission_files:
+            submission_storage.delete(file_name)
         return JsonResponse({"message": f"Assignment '{title}' deleted."})
 
     # PUT / PATCH

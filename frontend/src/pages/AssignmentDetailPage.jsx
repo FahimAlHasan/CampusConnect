@@ -34,6 +34,11 @@ export default function AssignmentDetailPage() {
   const [editErrors, setEditErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [refBusy, setRefBusy] = useState(false);
+  const [submissions, setSubmissions] = useState([]);
+  const [submissionLoading, setSubmissionLoading] = useState(true);
+  const [submissionError, setSubmissionError] = useState("");
+  const [submissionFile, setSubmissionFile] = useState(null);
+  const [submissionBusy, setSubmissionBusy] = useState(false);
 
   const loadAssignment = useCallback(async () => {
     setLoading(true);
@@ -41,6 +46,16 @@ export default function AssignmentDetailPage() {
     try {
       const data = await apiRequest(`/api/assignments/${assignmentId}/`);
       setAssignment(data.assignment);
+      setSubmissionLoading(true);
+      setSubmissionError("");
+      try {
+        const submissionData = await apiRequest(`/api/assignments/${assignmentId}/submissions/`);
+        setSubmissions(submissionData.submissions || []);
+      } catch (err) {
+        setSubmissionError(err.message || "Could not load submissions.");
+      } finally {
+        setSubmissionLoading(false);
+      }
     } catch (err) {
       setError(err.message || "Could not load assignment.");
     } finally {
@@ -133,6 +148,28 @@ export default function AssignmentDetailPage() {
       setFeedback({ type: "danger", text: err.message || "Failed to remove reference file." });
     } finally {
       setRefBusy(false);
+    }
+  };
+
+  const handleSubmission = async (event) => {
+    event.preventDefault();
+    if (!submissionFile) return;
+    setSubmissionBusy(true);
+    setSubmissionError("");
+    const body = new FormData();
+    body.append("file", submissionFile);
+    try {
+      const data = await apiRequest(`/api/assignments/${assignmentId}/submissions/`, {
+        method: "POST",
+        body,
+      });
+      setFeedback({ type: "success", text: data.message });
+      setSubmissionFile(null);
+      await loadAssignment();
+    } catch (err) {
+      setSubmissionError(err.message || "Could not submit this file.");
+    } finally {
+      setSubmissionBusy(false);
     }
   };
 
@@ -319,11 +356,88 @@ export default function AssignmentDetailPage() {
       </div>
 
       <div className="cc-card p-4">
-        <h3 className="h6 fw-semibold mb-1">Submissions &amp; Grading</h3>
-        <p className="text-secondary small mb-0">
-          Student file submission uploads, deadline replacement, and instructor grading will be
-          enabled in Features 9 &amp; 10.
-        </p>
+        <div className="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+          <div>
+            <h3 className="h6 fw-semibold mb-1">Assignment Submissions</h3>
+            <p className="text-secondary small mb-0">
+              {canManage ? "Submitted files from students enrolled in this course." : "Submit one file for this assignment. You can replace it before the deadline."}
+            </p>
+          </div>
+          {canManage && !submissionLoading && (
+            <span className="badge text-bg-secondary">{submissions.length} submission{submissions.length === 1 ? "" : "s"}</span>
+          )}
+        </div>
+
+        {submissionError && <div className="alert alert-danger py-2 small" role="alert">{submissionError}</div>}
+
+        {canManage ? (
+          submissionLoading ? (
+            <div className="small text-secondary">Loading submissions...</div>
+          ) : submissions.length === 0 ? (
+            <div className="small text-secondary">No students have submitted a file yet.</div>
+          ) : (
+            <div className="table-responsive">
+              <table className="table table-sm align-middle mb-0">
+                <thead><tr><th scope="col">Student</th><th scope="col">File</th><th scope="col">Submitted</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Download</span></th></tr></thead>
+                <tbody>
+                  {submissions.map((item) => (
+                    <tr key={item.id}>
+                      <td><div className="fw-medium">{item.student_name}</div><div className="small text-secondary">{item.student_username}</div></td>
+                      <td>{item.original_filename}<div className="small text-secondary">{formatFileSize(item.file_size)}</div></td>
+                      <td className="small">{new Date(item.submitted_at).toLocaleString()}</td>
+                      <td><span className={`badge ${item.is_late ? "text-bg-warning" : "text-bg-success"}`}>{item.is_late ? "Late" : "On time"}</span></td>
+                      <td><a className="btn btn-outline-primary btn-sm" href={item.download_url}><i className="bi bi-download me-1" aria-hidden="true" />Download</a></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : (
+          <>
+            {submissionLoading ? (
+              <div className="small text-secondary">Loading your submission...</div>
+            ) : (
+              <>
+                {submissions[0] && (
+                  <div className="d-flex flex-wrap align-items-center justify-content-between gap-3 rounded bg-body-secondary p-3 mb-3">
+                    <div className="small">
+                      <div className="fw-semibold">Current file: {submissions[0].original_filename}</div>
+                      <div className="text-secondary">Submitted {new Date(submissions[0].submitted_at).toLocaleString()} · {formatFileSize(submissions[0].file_size)}</div>
+                    </div>
+                    <div className="d-flex align-items-center gap-2">
+                      <span className={`badge ${submissions[0].is_late ? "text-bg-warning" : "text-bg-success"}`}>{submissions[0].is_late ? "Late" : "On time"}</span>
+                      <a href={submissions[0].download_url} className="btn btn-outline-primary btn-sm">Download</a>
+                    </div>
+                  </div>
+                )}
+                {(!assignment.is_past_due || assignment.allow_late_submission) ? (
+                  <form onSubmit={handleSubmission} className="row g-2 align-items-end">
+                    <div className="col-md-8">
+                      <label htmlFor="submission-file" className="form-label small fw-medium">{submissions.length ? "Choose replacement file" : "Choose file"}</label>
+                      <input
+                        id="submission-file"
+                        type="file"
+                        className="form-control"
+                        accept={assignment.allowed_extension_list.map((ext) => `.${ext}`).join(",")}
+                        onChange={(event) => setSubmissionFile(event.target.files?.[0] || null)}
+                        disabled={submissionBusy}
+                      />
+                      <div className="form-text">Allowed: {assignment.allowed_extension_list.join(", ")} · Maximum {assignment.max_file_size_mb} MB{submissions.length && assignment.is_past_due ? " · Late replacement is enabled" : ""}</div>
+                    </div>
+                    <div className="col-md-4">
+                      <button type="submit" className="btn btn-primary w-100" disabled={!submissionFile || submissionBusy}>
+                        {submissionBusy ? "Uploading..." : submissions.length ? "Replace Submission" : "Submit Assignment"}
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="small text-secondary">The deadline has passed and late submissions are closed.</div>
+                )}
+              </>
+            )}
+          </>
+        )}
       </div>
 
       {/* Edit Modal */}

@@ -32,3 +32,22 @@ def serialize_assignment(assignment) -> dict:
         "created_at": assignment.created_at.isoformat() if assignment.created_at else None,
         "updated_at": assignment.updated_at.isoformat() if assignment.updated_at else None,
     }
+
+
+def serialize_submission(submission) -> dict:
+    student = submission.student
+    return {
+        "id": submission.id,
+        "assignment_id": submission.assignment_id,
+        "student_id": student.id,
+        "student_name": student.get_full_name().strip() or student.username,
+        "student_username": student.username,
+        "original_filename": submission.original_filename,
+        "file_size": submission.file_size,
+        "is_late": submission.is_late,
+        "submitted_at": submission.submitted_at.isoformat(),
+        "download_url": (
+            f"/api/assignments/{submission.assignment_id}/submissions/"
+            f"{submission.id}/download/"
+        ),
+    }
