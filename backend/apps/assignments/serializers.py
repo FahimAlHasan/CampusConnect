@@ -46,6 +46,17 @@ def serialize_submission(submission) -> dict:
         "file_size": submission.file_size,
         "is_late": submission.is_late,
         "submitted_at": submission.submitted_at.isoformat(),
+        "marks": f"{submission.marks:.2f}" if submission.marks is not None else None,
+        "feedback": submission.feedback,
+        "feedback_filename": submission.feedback_filename,
+        "feedback_file_size": submission.feedback_file_size,
+        "feedback_download_url": (
+            f"/api/assignments/{submission.assignment_id}/submissions/"
+            f"{submission.id}/feedback-download/"
+            if submission.feedback_file
+            else ""
+        ),
+        "graded_at": submission.graded_at.isoformat() if submission.graded_at else None,
         "download_url": (
             f"/api/assignments/{submission.assignment_id}/submissions/"
             f"{submission.id}/download/"

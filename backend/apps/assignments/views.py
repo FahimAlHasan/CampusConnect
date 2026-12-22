@@ -86,11 +86,20 @@ def submissions_view(request, assignment_id: int):
 
     old_name = previous.file.name if previous and previous.file else None
     storage = previous.file.storage if previous and previous.file else None
+    old_feedback_name = previous.feedback_file.name if previous and previous.feedback_file else None
+    feedback_storage = previous.feedback_file.storage if previous and previous.feedback_file else None
     if previous:
         previous.file = uploaded
         previous.original_filename = Path(uploaded.name).name[:255]
         previous.file_size = uploaded.size
         previous.is_late = is_late
+        previous.marks = None
+        previous.feedback = ""
+        previous.feedback_file = None
+        previous.feedback_filename = ""
+        previous.feedback_file_size = 0
+        previous.graded_by = None
+        previous.graded_at = None
         previous.save()
         submission = previous
     else:
@@ -105,6 +114,8 @@ def submissions_view(request, assignment_id: int):
 
     if storage and old_name and old_name != submission.file.name:
         storage.delete(old_name)
+    if feedback_storage and old_feedback_name:
+        feedback_storage.delete(old_feedback_name)
 
     return JsonResponse(
         {
@@ -143,6 +154,111 @@ def download_submission_view(request, assignment_id: int, submission_id: int):
         file_handle,
         as_attachment=True,
         filename=submission.original_filename,
+        content_type=content_type or "application/octet-stream",
+    )
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
+def _submission_access_allowed(user, assignment: Assignment, submission: Submission) -> bool:
+    if user.role == User.Role.STUDENT:
+        return submission.student_id == user.id and _can_view_assignment(user, assignment)
+    return _can_manage_course(user, assignment.course)
+
+
+@require_http_methods(["POST", "PATCH"])
+@api_login_required
+def grade_submission_view(request, assignment_id: int, submission_id: int):
+    """Create or update a grade and optional feedback for a managed course submission."""
+    assignment = get_object_or_404(Assignment.objects.select_related("course"), pk=assignment_id)
+    submission = get_object_or_404(
+        Submission.objects.select_related("student"),
+        pk=submission_id,
+        assignment=assignment,
+    )
+    if not _can_manage_course(request.user, assignment.course):
+        return JsonResponse({"error": "You do not have permission to grade this submission."}, status=403)
+
+    if request.content_type and "multipart/form-data" in request.content_type:
+        data = request.POST
+        feedback_file = request.FILES.get("feedback_file")
+    else:
+        data, error_response = parse_json_body(request)
+        if error_response:
+            return error_response
+        feedback_file = None
+
+    raw_marks = data.get("marks")
+    try:
+        marks = Decimal(str(raw_marks))
+    except (InvalidOperation, TypeError, ValueError):
+        return JsonResponse({"error": "Enter a valid numerical mark."}, status=400)
+    if not marks.is_finite() or marks < 0 or marks > assignment.max_marks:
+        return JsonResponse(
+            {"error": f"Marks must be between 0 and {assignment.max_marks}."},
+            status=400,
+        )
+    if marks != marks.quantize(Decimal("0.01")):
+        return JsonResponse({"error": "Marks can have at most two decimal places."}, status=400)
+
+    feedback = str(data.get("feedback", "")).strip()
+    if feedback_file:
+        file_error = _validate_reference_file(feedback_file)
+        if file_error:
+            return JsonResponse({"error": f"Invalid feedback file. {file_error}"}, status=400)
+
+    old_feedback_name = submission.feedback_file.name if submission.feedback_file else None
+    old_feedback_storage = submission.feedback_file.storage if submission.feedback_file else None
+    remove_feedback = _parse_bool(data.get("remove_feedback_file", False))
+
+    submission.marks = marks
+    submission.feedback = feedback
+    submission.graded_by = request.user
+    submission.graded_at = timezone.now()
+    if feedback_file:
+        submission.feedback_file = feedback_file
+        submission.feedback_filename = Path(feedback_file.name).name[:255]
+        submission.feedback_file_size = feedback_file.size
+    elif remove_feedback:
+        submission.feedback_file = None
+        submission.feedback_filename = ""
+        submission.feedback_file_size = 0
+    submission.save()
+
+    if old_feedback_storage and old_feedback_name and (
+        remove_feedback or (feedback_file and old_feedback_name != submission.feedback_file.name)
+    ):
+        old_feedback_storage.delete(old_feedback_name)
+
+    return JsonResponse(
+        {"message": "Grade and feedback saved.", "submission": serialize_submission(submission)}
+    )
+
+
+@require_GET
+@api_login_required
+def download_feedback_file_view(request, assignment_id: int, submission_id: int):
+    """Download feedback only for the submission owner or the course manager."""
+    assignment = get_object_or_404(Assignment.objects.select_related("course"), pk=assignment_id)
+    submission = get_object_or_404(
+        Submission.objects.select_related("student"),
+        pk=submission_id,
+        assignment=assignment,
+    )
+    if not _submission_access_allowed(request.user, assignment, submission):
+        return JsonResponse({"error": "You do not have permission to download this feedback file."}, status=403)
+    if submission.marks is None or not submission.feedback_file:
+        raise Http404("Feedback file not found.")
+
+    try:
+        file_handle = submission.feedback_file.open("rb")
+    except FileNotFoundError as exc:
+        raise Http404("Feedback file not found on server.") from exc
+    content_type, _ = mimetypes.guess_type(submission.feedback_filename)
+    response = FileResponse(
+        file_handle,
+        as_attachment=True,
+        filename=submission.feedback_filename,
         content_type=content_type or "application/octet-stream",
     )
     response["X-Content-Type-Options"] = "nosniff"
@@ -402,9 +518,10 @@ def assignment_detail_view(request, assignment_id: int):
         old_name = assignment.reference_file.name if assignment.reference_file else None
         storage = assignment.reference_file.storage if assignment.reference_file else None
         submission_files = [
-            (item.file.storage, item.file.name)
-            for item in Submission.objects.filter(assignment=assignment).only("file")
-            if item.file
+            (file_field.storage, file_field.name)
+            for item in Submission.objects.filter(assignment=assignment).only("file", "feedback_file")
+            for file_field in (item.file, item.feedback_file)
+            if file_field
         ]
         assignment.delete()
         if storage and old_name:

@@ -39,6 +39,10 @@ export default function AssignmentDetailPage() {
   const [submissionError, setSubmissionError] = useState("");
   const [submissionFile, setSubmissionFile] = useState(null);
   const [submissionBusy, setSubmissionBusy] = useState(false);
+  const [gradingSubmission, setGradingSubmission] = useState(null);
+  const [gradeForm, setGradeForm] = useState({ marks: "", feedback: "", feedback_file: null, remove_feedback_file: false });
+  const [gradeBusy, setGradeBusy] = useState(false);
+  const [gradeError, setGradeError] = useState("");
 
   const loadAssignment = useCallback(async () => {
     setLoading(true);
@@ -170,6 +174,41 @@ export default function AssignmentDetailPage() {
       setSubmissionError(err.message || "Could not submit this file.");
     } finally {
       setSubmissionBusy(false);
+    }
+  };
+
+  const openGradeForm = (item) => {
+    setGradingSubmission(item);
+    setGradeForm({
+      marks: item.marks ?? "",
+      feedback: item.feedback || "",
+      feedback_file: null,
+      remove_feedback_file: false,
+    });
+    setGradeError("");
+  };
+
+  const handleGradeSubmit = async (event) => {
+    event.preventDefault();
+    setGradeBusy(true);
+    setGradeError("");
+    const body = new FormData();
+    body.append("marks", gradeForm.marks);
+    body.append("feedback", gradeForm.feedback);
+    body.append("remove_feedback_file", String(gradeForm.remove_feedback_file));
+    if (gradeForm.feedback_file) body.append("feedback_file", gradeForm.feedback_file);
+    try {
+      const data = await apiRequest(
+        `/api/assignments/${assignmentId}/submissions/${gradingSubmission.id}/grade/`,
+        { method: "POST", body }
+      );
+      setSubmissions((current) => current.map((item) => item.id === data.submission.id ? data.submission : item));
+      setGradingSubmission(null);
+      setFeedback({ type: "success", text: data.message });
+    } catch (err) {
+      setGradeError(err.message || "Could not save this grade.");
+    } finally {
+      setGradeBusy(false);
     }
   };
 
@@ -378,7 +417,7 @@ export default function AssignmentDetailPage() {
           ) : (
             <div className="table-responsive">
               <table className="table table-sm align-middle mb-0">
-                <thead><tr><th scope="col">Student</th><th scope="col">File</th><th scope="col">Submitted</th><th scope="col">Status</th><th scope="col"><span className="visually-hidden">Download</span></th></tr></thead>
+                <thead><tr><th scope="col">Student</th><th scope="col">File</th><th scope="col">Submitted</th><th scope="col">Status</th><th scope="col">Marks</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
                 <tbody>
                   {submissions.map((item) => (
                     <tr key={item.id}>
@@ -386,7 +425,8 @@ export default function AssignmentDetailPage() {
                       <td>{item.original_filename}<div className="small text-secondary">{formatFileSize(item.file_size)}</div></td>
                       <td className="small">{new Date(item.submitted_at).toLocaleString()}</td>
                       <td><span className={`badge ${item.is_late ? "text-bg-warning" : "text-bg-success"}`}>{item.is_late ? "Late" : "On time"}</span></td>
-                      <td><a className="btn btn-outline-primary btn-sm" href={item.download_url}><i className="bi bi-download me-1" aria-hidden="true" />Download</a></td>
+                      <td>{item.marks === null ? <span className="text-secondary">Not graded</span> : `${item.marks} / ${assignment.max_marks}`}</td>
+                      <td><div className="d-flex gap-2"><a className="btn btn-outline-primary btn-sm" href={item.download_url}>Download</a><button type="button" className="btn btn-primary btn-sm" onClick={() => openGradeForm(item)}>{item.marks === null ? "Grade" : "Edit grade"}</button></div></td>
                     </tr>
                   ))}
                 </tbody>
@@ -409,6 +449,25 @@ export default function AssignmentDetailPage() {
                       <span className={`badge ${submissions[0].is_late ? "text-bg-warning" : "text-bg-success"}`}>{submissions[0].is_late ? "Late" : "On time"}</span>
                       <a href={submissions[0].download_url} className="btn btn-outline-primary btn-sm">Download</a>
                     </div>
+                  </div>
+                )}
+                {submissions[0]?.marks !== null && submissions[0] && (
+                  <div className="border rounded p-3 mb-3">
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                      <h4 className="h6 fw-semibold mb-0">Grade and instructor feedback</h4>
+                      <span className="badge text-bg-primary">{submissions[0].marks} / {assignment.max_marks}</span>
+                    </div>
+                    {submissions[0].feedback ? (
+                      <p className="small mb-2" style={{ whiteSpace: "pre-wrap" }}>{submissions[0].feedback}</p>
+                    ) : (
+                      <p className="small text-secondary mb-2">No written feedback provided.</p>
+                    )}
+                    {submissions[0].feedback_download_url && (
+                      <a href={submissions[0].feedback_download_url} className="btn btn-outline-secondary btn-sm">
+                        <i className="bi bi-paperclip me-1" aria-hidden="true" />{submissions[0].feedback_filename}
+                      </a>
+                    )}
+                    {submissions[0].graded_at && <div className="small text-secondary mt-2">Graded {new Date(submissions[0].graded_at).toLocaleString()}</div>}
                   </div>
                 )}
                 {(!assignment.is_past_due || assignment.allow_late_submission) ? (
@@ -441,6 +500,46 @@ export default function AssignmentDetailPage() {
       </div>
 
       {/* Edit Modal */}
+      {gradingSubmission && (
+        <div className="modal d-block" tabIndex="-1" style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
+          <div className="modal-dialog modal-dialog-centered">
+            <form className="modal-content" onSubmit={handleGradeSubmit}>
+              <div className="modal-header">
+                <h5 className="modal-title fw-semibold">Grade {gradingSubmission.student_name}</h5>
+                <button type="button" className="btn-close" onClick={() => setGradingSubmission(null)} aria-label="Close" />
+              </div>
+              <div className="modal-body">
+                {gradeError && <div className="alert alert-danger py-2 small" role="alert">{gradeError}</div>}
+                <div className="mb-3">
+                  <label htmlFor="submission-marks" className="form-label fw-medium">Marks (out of {assignment.max_marks})</label>
+                  <input id="submission-marks" type="number" min="0" max={assignment.max_marks} step="0.01" className="form-control" value={gradeForm.marks} onChange={(event) => setGradeForm({ ...gradeForm, marks: event.target.value })} required />
+                </div>
+                <div className="mb-3">
+                  <label htmlFor="submission-feedback" className="form-label fw-medium">Written feedback <span className="text-secondary fw-normal">(optional)</span></label>
+                  <textarea id="submission-feedback" className="form-control" rows="4" value={gradeForm.feedback} onChange={(event) => setGradeForm({ ...gradeForm, feedback: event.target.value })} />
+                </div>
+                <div className="mb-2">
+                  <label htmlFor="feedback-file" className="form-label fw-medium">Feedback file <span className="text-secondary fw-normal">(optional, max 15 MB)</span></label>
+                  <input id="feedback-file" type="file" className="form-control" accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt,.csv,.zip,.png,.jpg,.jpeg" onChange={(event) => setGradeForm({ ...gradeForm, feedback_file: event.target.files?.[0] || null, remove_feedback_file: false })} />
+                  {gradingSubmission.feedback_filename && <div className="form-text">Current file: {gradingSubmission.feedback_filename}</div>}
+                </div>
+                {gradingSubmission.feedback_download_url && (
+                  <div className="form-check">
+                    <input id="remove-feedback-file" type="checkbox" className="form-check-input" checked={gradeForm.remove_feedback_file} onChange={(event) => setGradeForm({ ...gradeForm, remove_feedback_file: event.target.checked, feedback_file: null })} />
+                    <label htmlFor="remove-feedback-file" className="form-check-label small">Remove current feedback file</label>
+                  </div>
+                )}
+              </div>
+              <div className="modal-footer">
+                <button type="button" className="btn btn-outline-secondary" onClick={() => setGradingSubmission(null)}>Cancel</button>
+                <button type="submit" className="btn btn-primary" disabled={gradeBusy}>{gradeBusy ? "Saving..." : "Save Grade"}</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Edit assignment modal */}
       {editOpen && (
         <div className="modal d-block" tabIndex="-1" style={{ backgroundColor: "rgba(0,0,0,0.5)" }}>
           <div className="modal-dialog modal-lg modal-dialog-centered">

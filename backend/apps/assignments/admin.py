@@ -14,6 +14,6 @@ class AssignmentAdmin(admin.ModelAdmin):
 
 @admin.register(Submission)
 class SubmissionAdmin(admin.ModelAdmin):
-    list_display = ("assignment", "student", "original_filename", "is_late", "submitted_at")
+    list_display = ("assignment", "student", "original_filename", "marks", "is_late", "submitted_at", "graded_at")
     list_filter = ("is_late", "assignment__course")
     search_fields = ("assignment__title", "student__username", "student__email", "original_filename")
