@@ -12,6 +12,11 @@ export default defineConfig(({ command }) => ({
     manifest: true,
     rollupOptions: {
       input: path.resolve(__dirname, "src/main.jsx"),
+      output: {
+        manualChunks: {
+          "react-vendor": ["react", "react-dom", "react-router-dom"],
+        },
+      },
     },
   },
   server: {

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -18,6 +19,8 @@ import NotificationsPage from "./pages/NotificationsPage";
 import ProfilePage from "./pages/ProfilePage";
 import RegisterPage from "./pages/RegisterPage";
 import StudentDashboard from "./pages/StudentDashboard";
+
+const AnalyticsPage = lazy(() => import("./pages/AnalyticsPage"));
 
 function RootRedirect() {
   const { user, loading } = useAuth();
@@ -152,6 +155,19 @@ export default function App() {
                 <ProtectedRoute allowedRoles={["student", "instructor", "admin"]}>
                   <Layout title="Academic Calendar">
                     <CalendarPage />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/analytics"
+              element={
+                <ProtectedRoute allowedRoles={["student", "instructor", "admin"]}>
+                  <Layout title="Academic Analytics">
+                    <Suspense fallback={<div className="cc-card p-5 text-center text-secondary">Loading analytics...</div>}>
+                      <AnalyticsPage />
+                    </Suspense>
                   </Layout>
                 </ProtectedRoute>
               }
