@@ -7,16 +7,13 @@ import { apiRequest } from "../services/api";
 const ROLE_COMING_SOON = {
   student: [
     { label: "Grades", icon: "bi-award" },
-    { label: "Calendar", icon: "bi-calendar3" },
     { label: "Analytics", icon: "bi-bar-chart" },
   ],
   instructor: [
     { label: "Submissions", icon: "bi-inbox" },
-    { label: "Calendar", icon: "bi-calendar3" },
     { label: "Analytics", icon: "bi-graph-up" },
   ],
   admin: [
-    { label: "Calendar", icon: "bi-calendar3" },
     { label: "Analytics", icon: "bi-bar-chart-line" },
   ],
 };
@@ -116,6 +113,15 @@ export default function Layout({ children, title = "CampusConnect" }) {
             <i className="bi bi-bell" aria-hidden="true" />
             <span>Notifications</span>
             {unreadNotifications > 0 && <span className="badge rounded-pill text-bg-primary ms-auto">{unreadNotifications > 99 ? "99+" : unreadNotifications}</span>}
+          </NavLink>
+
+          <NavLink
+            to="/calendar"
+            className={({ isActive }) => `cc-nav-link ${isActive ? "active" : ""}`}
+            onClick={closeSidebar}
+          >
+            <i className="bi bi-calendar3" aria-hidden="true" />
+            <span>Calendar</span>
           </NavLink>
 
           {user?.role === "admin" && (

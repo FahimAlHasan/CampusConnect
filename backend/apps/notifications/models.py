@@ -10,6 +10,7 @@ class Notification(models.Model):
         ANNOUNCEMENT = "announcement", "Announcement"
         GRADE = "grade", "Grade or Feedback"
         DEADLINE = "deadline", "Upcoming Deadline"
+        EVENT = "event", "Calendar Event"
 
     recipient = models.ForeignKey(
         settings.AUTH_USER_MODEL,

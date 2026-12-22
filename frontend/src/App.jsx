@@ -8,6 +8,7 @@ import AdminUsersPage from "./pages/AdminUsersPage";
 import AnnouncementsPage from "./pages/AnnouncementsPage";
 import AssignmentDetailPage from "./pages/AssignmentDetailPage";
 import AssignmentsPage from "./pages/AssignmentsPage";
+import CalendarPage from "./pages/CalendarPage";
 import CourseDetailPage from "./pages/CourseDetailPage";
 import CoursesPage from "./pages/CoursesPage";
 import HomePage from "./pages/HomePage";
@@ -140,6 +141,17 @@ export default function App() {
                 <ProtectedRoute allowedRoles={["student", "instructor", "admin"]}>
                   <Layout title="Notifications">
                     <NotificationsPage />
+                  </Layout>
+                </ProtectedRoute>
+              }
+            />
+
+            <Route
+              path="/calendar"
+              element={
+                <ProtectedRoute allowedRoles={["student", "instructor", "admin"]}>
+                  <Layout title="Academic Calendar">
+                    <CalendarPage />
                   </Layout>
                 </ProtectedRoute>
               }
