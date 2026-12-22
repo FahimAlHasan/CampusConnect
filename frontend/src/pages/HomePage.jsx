@@ -31,11 +31,10 @@ export default function HomePage() {
       <div className="cc-card p-4 mb-4">
         <div className="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
           <div>
-            <span className="badge text-bg-primary mb-2">Feature 1 · Foundation</span>
-            <h2 className="h4 fw-bold mb-1">Welcome to CampusConnect</h2>
+            <span className="badge text-bg-primary mb-2">System Status</span>
+            <h2 className="h4 fw-bold mb-1">CampusConnect services</h2>
             <p className="text-secondary mb-0">
-              Your single-server Django &amp; React academic management platform shell is up and
-              running with Bootstrap 5 and persistent light/dark theming.
+              Current health of the application server and database connection.
             </p>
           </div>
           <button
@@ -107,14 +106,6 @@ export default function HomePage() {
         </div>
       </div>
 
-      <div className="cc-card p-4 mt-4">
-        <h3 className="h6 fw-semibold mb-2">Next Feature Planned</h3>
-        <p className="text-secondary small mb-0">
-          Feature 2 will add the custom <code>User</code> model (Student, Instructor with admin
-          approval, and Admin roles), initial PostgreSQL migrations, session-based login/logout,
-          CSRF bootstrap, and role-based dashboard routing.
-        </p>
-      </div>
     </div>
   );
 }

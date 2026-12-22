@@ -1,0 +1,104 @@
+{
+  "info": {
+    "name": "CampusConnect API",
+    "description": "Session-authenticated CampusConnect Django JSON API. See ../API.md for all routes, parameters, permissions, and response behavior. Call Get CSRF Token, log in, then call Get CSRF Token again because Django rotates CSRF at login. Postman keeps the session cookie; write requests send the refreshed CSRF token.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:8000" },
+    { "key": "csrfToken", "value": "" },
+    { "key": "userId", "value": "1" },
+    { "key": "courseId", "value": "1" },
+    { "key": "studentId", "value": "1" },
+    { "key": "assignmentId", "value": "1" },
+    { "key": "submissionId", "value": "1" },
+    { "key": "announcementId", "value": "1" },
+    { "key": "notificationId", "value": "1" },
+    { "key": "eventId", "value": "1" },
+    { "key": "materialId", "value": "1" }
+  ],
+  "item": [
+    {
+      "name": "Authentication",
+      "item": [
+        {
+          "name": "Get CSRF Token",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/auth/csrf/",
+            "description": "Public. Returns csrfToken and sets the CSRF cookie. Run before login or any write request. Expected: 200 JSON."
+          },
+          "event": [{ "listen": "test", "script": { "type": "text/javascript", "exec": ["pm.collectionVariables.set('csrfToken', pm.response.json().csrfToken);"] } }]
+        },
+        {
+          "name": "Log In",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }],
+            "body": { "mode": "raw", "raw": "{\n  \"identifier\": \"demo_student\",\n  \"password\": \"CampusStudentDemo123!\"\n}", "options": { "raw": { "language": "json" } } },
+            "url": "{{baseUrl}}/api/auth/login/",
+            "description": "Public session login. Replace credentials with a local account. Expected: 200 and a user object; Postman stores the session cookie. Errors: 400 invalid input, 401 invalid credentials, 403 pending/rejected/inactive account."
+          }
+        },
+        {
+          "name": "Current User",
+          "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/auth/me/", "description": "Authenticated. Expected: 200 with the current user. Error: 401 without a valid session." }
+        },
+        {
+          "name": "Log Out",
+          "request": { "method": "POST", "header": [{ "key": "X-CSRFToken", "value": "{{csrfToken}}" }], "body": { "mode": "raw", "raw": "{}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/auth/logout/", "description": "Authenticated session logout. Expected: 200 message; clears the session cookie. Requires CSRF." }
+        }
+      ]
+    },
+    {
+      "name": "Courses and Enrollment",
+      "item": [
+        { "name": "List Visible Courses", "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/courses/?q=demo", "description": "Authenticated; results are role-scoped. Optional q, semester, academic_year, is_active, instructor_id, enrolled_only. Expected: courses and count. Errors: 401." } },
+        { "name": "Create Course (Admin or Instructor)", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"Demo API Course\",\n  \"code\": \"API301\",\n  \"description\": \"Created from Postman\",\n  \"semester\": \"Fall\",\n  \"academic_year\": \"2026\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/courses/", "description": "Administrator or instructor only. Expected: 201 course. Errors: 400 validation/duplicate code, 401 unauthenticated, 403 student. Requires CSRF." } },
+        { "name": "Enroll by Code (Student)", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }], "body": { "mode": "raw", "raw": "{\n  \"enrollment_code\": \"REPLACE_WITH_CODE\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/courses/enroll/", "description": "Student only. Expected: 201 course and enrollment. Errors: 400 duplicate/inactive course, 404 invalid code, 403 wrong role. Requires CSRF." } },
+        { "name": "List Course Materials", "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/courses/{{courseId}}/materials/", "description": "Admin, managing instructor, or enrolled student. Expected: materials and count. Error: 403 outside course scope." } }
+      ]
+    },
+    {
+      "name": "Assignments and Grading",
+      "item": [
+        { "name": "List Visible Assignments", "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/assignments/?upcoming_only=true", "description": "Authenticated; students see enrolled courses, instructors see managed courses, admins see all. Optional q, course_id, upcoming_only. Expected: assignments and count." } },
+        { "name": "Create Assignment (Admin or Instructor)", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }], "body": { "mode": "raw", "raw": "{\n  \"course_id\": {{courseId}},\n  \"title\": \"Postman sample assignment\",\n  \"description\": \"API example\",\n  \"instructions\": \"Submit a text file\",\n  \"deadline\": \"2027-01-15T23:59:00Z\",\n  \"max_marks\": 100,\n  \"allowed_extensions\": \"pdf,txt\",\n  \"max_file_size_mb\": 10,\n  \"allow_late_submission\": false\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/assignments/", "description": "Administrator or managing instructor. Expected: 201 assignment. Errors: 400 validation, 403 course access. Requires CSRF." } },
+        { "name": "List Submissions", "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/assignments/{{assignmentId}}/submissions/", "description": "Student receives own submission; managing instructor/admin receives course submissions. Expected: submissions and count. Error: 403 outside course scope." } },
+        { "name": "Grade Submission", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }], "body": { "mode": "raw", "raw": "{\n  \"marks\": 88,\n  \"feedback\": \"Good work.\"\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/assignments/{{assignmentId}}/submissions/{{submissionId}}/grade/", "description": "Managing instructor/admin only. Expected: updated submission and grade notification. Errors: 400 marks/feedback validation, 403 outside managed course. Requires CSRF." } }
+      ]
+    },
+    {
+      "name": "Announcements and Notifications",
+      "item": [
+        { "name": "List Visible Announcements", "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/announcements/?q=welcome", "description": "Authenticated and scope-filtered by role/enrollment. Expected: announcements and count." } },
+        { "name": "Create Announcement", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"Postman announcement\",\n  \"content\": \"Sample announcement content.\",\n  \"course_id\": {{courseId}}\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/announcements/", "description": "Admin can publish platform-wide or course announcements; instructor must choose a managed course. Expected: 201 announcement and notifications. Errors: 400 validation, 403 wrong role/scope. Requires CSRF." } },
+        { "name": "List My Notifications", "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/notifications/", "description": "Authenticated; own notifications only. Optional unread_only=true. Expected: notifications, count, unread_count." } },
+        { "name": "Mark Notification Read/Unread", "request": { "method": "PATCH", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }], "body": { "mode": "raw", "raw": "{\n  \"is_read\": true\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/notifications/{{notificationId}}/", "description": "Notification recipient only. Expected: updated notification. Errors: 400 invalid body, 404 not owned/not found. Requires CSRF." } }
+      ]
+    },
+    {
+      "name": "Calendar and Analytics",
+      "item": [
+        { "name": "List Visible Calendar Events", "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/calendar/", "description": "Authenticated; role-scoped events plus assignment deadlines. Expected: events and count." } },
+        { "name": "Create Calendar Event", "request": { "method": "POST", "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "X-CSRFToken", "value": "{{csrfToken}}" }], "body": { "mode": "raw", "raw": "{\n  \"title\": \"Postman class\",\n  \"description\": \"Example event\",\n  \"event_type\": \"class\",\n  \"starts_at\": \"2027-02-02T10:00:00Z\",\n  \"ends_at\": \"2027-02-02T11:00:00Z\",\n  \"course_id\": {{courseId}}\n}", "options": { "raw": { "language": "json" } } }, "url": "{{baseUrl}}/api/calendar/", "description": "Admin for university-wide events; instructor for managed course events. Expected: 201 event and notifications. Errors: 400 invalid dates/type, 403 outside scope. Requires CSRF." } },
+        { "name": "Role-Based Analytics", "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/analytics/", "description": "Authenticated. Returns role-scoped student, instructor, or platform summary data." } }
+      ]
+    },
+    {
+      "name": "Reports and Search",
+      "item": [
+        { "name": "Export My Scoped CSV Report", "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/reports/export/?format=csv", "description": "Authenticated; export is scoped by role. Expected: CSV attachment. Error: 400 unsupported format." } },
+        { "name": "Global Search", "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/search/?q=demo", "description": "Authenticated; searches courses, assignments, announcements, and accessible course materials. Query must be 2-100 characters. Expected: grouped results and count. Errors: 400 invalid query, 401 unauthenticated." } }
+      ]
+    },
+    {
+      "name": "Administrator",
+      "item": [
+        { "name": "List and Filter Users", "request": { "method": "GET", "header": [], "url": "{{baseUrl}}/api/admin/users/?approval_status=pending", "description": "Administrator only. Optional q, role, approval_status, is_active. Expected: users and summary. Error: 403 non-admin." } },
+        { "name": "Approve Instructor", "request": { "method": "POST", "header": [{ "key": "X-CSRFToken", "value": "{{csrfToken}}" }], "url": "{{baseUrl}}/api/admin/users/{{userId}}/approve/", "description": "Administrator only. Expected: approved user. Errors: 403 non-admin, 404 user not found. Requires CSRF." } }
+      ]
+    }
+  ]
+}

@@ -361,10 +361,10 @@ export default function CourseDetailPage() {
                     <i className="bi bi-file-earmark-text me-2" aria-hidden="true" />
                     View Course Assignments
                   </Link>
-                  <div className="small text-secondary mt-2">
+                  <Link to="/announcements" className="btn btn-outline-secondary btn-sm align-self-start mt-2">
                     <i className="bi bi-megaphone me-2" aria-hidden="true" />
-                    Course announcements — Feature 11
-                  </div>
+                    View announcements
+                  </Link>
                 </div>
               </>
             )}

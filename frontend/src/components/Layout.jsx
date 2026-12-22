@@ -4,18 +4,6 @@ import { getDashboardPath, useAuth } from "../contexts/AuthContext";
 import { useTheme } from "../contexts/ThemeContext";
 import { apiRequest } from "../services/api";
 
-const ROLE_COMING_SOON = {
-  student: [
-    { label: "Grades", icon: "bi-award" },
-  ],
-  instructor: [
-    { label: "Submissions", icon: "bi-inbox" },
-  ],
-  admin: [
-    { label: "Reports", icon: "bi-file-earmark-bar-graph" },
-  ],
-};
-
 export default function Layout({ children, title = "CampusConnect" }) {
   const { user, logout } = useAuth();
   const { theme, toggleTheme } = useTheme();
@@ -31,7 +19,6 @@ export default function Layout({ children, title = "CampusConnect" }) {
 
   const closeSidebar = () => setSidebarOpen(false);
   const dashboardPath = user ? getDashboardPath(user.role) : "/";
-  const comingSoon = ROLE_COMING_SOON[user?.role] || [];
 
   useEffect(() => {
     let active = true;
@@ -171,19 +158,6 @@ export default function Layout({ children, title = "CampusConnect" }) {
             <span>System Status</span>
           </NavLink>
 
-          {comingSoon.length > 0 && (
-            <>
-              <div className="small text-uppercase text-secondary fw-semibold px-2 mt-4 mb-1">
-                Coming Next
-              </div>
-              {comingSoon.map((item) => (
-                <div className="cc-nav-link opacity-50 pe-none" key={item.label}>
-                  <i className={`bi ${item.icon}`} aria-hidden="true" />
-                  <span>{item.label}</span>
-                </div>
-              ))}
-            </>
-          )}
         </nav>
 
         {user && (
