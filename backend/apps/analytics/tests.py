@@ -92,11 +92,14 @@ class AnalyticsTests(TestCase):
         self._submission(self.assignment_b, self.student, marks="30")
         self._submission(self.assignment_a, self.other_student, marks="20")
         self._submission(self.assignment_other, self.other_student, marks="10")
+        self._submission(self.assignment_b, self.other_student)
 
         self.client.force_login(self.instructor)
         data = self.client.get(reverse("academic-analytics")).json()
         self.assertEqual(data["summary"]["course_count"], 1)
+        self.assertEqual(data["summary"]["pending_submission_count"], 1)
         course = data["courses"][0]
+        self.assertEqual(course["pending_submission_count"], 1)
         self.assertEqual(course["course_code"], self.course.code)
         self.assertEqual(course["average_percentage"], 75)
         self.assertEqual(course["highest_percentage"], 100)

@@ -117,6 +117,10 @@ body {
   border-radius: 0.85rem;
 }
 
+.dashboard-list-item:hover {
+  background-color: var(--bs-tertiary-bg);
+}
+
 .cc-sidebar-backdrop {
   position: fixed;
   inset: 0;

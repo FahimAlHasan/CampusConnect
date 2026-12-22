@@ -106,6 +106,7 @@ def _instructor_analytics(user):
     course_rows = []
     all_expected = all_submitted = 0
     all_student_ids = set()
+    all_pending_submissions = 0
 
     for course in courses:
         assignments = list(Assignment.objects.filter(course=course))
@@ -121,6 +122,8 @@ def _instructor_analytics(user):
             .select_related("student", "assignment")
         )
         graded = [item for item in submissions if item.marks is not None]
+        pending_submissions = sum(1 for item in submissions if item.marks is None)
+        all_pending_submissions += pending_submissions
         percentages = [_percentage(item.marks, item.assignment.max_marks) for item in graded]
         expected = len(assignments) * len(students)
         all_expected += expected
@@ -158,6 +161,7 @@ def _instructor_analytics(user):
                 "student_count": len(students),
                 "assignment_count": len(assignments),
                 "submission_count": len(submissions),
+                "pending_submission_count": pending_submissions,
                 "expected_submissions": expected,
                 "completion_percentage": round(len(submissions) * 100 / expected, 1)
                 if expected
@@ -179,6 +183,7 @@ def _instructor_analytics(user):
             "student_count": len(all_student_ids),
             "assignment_count": sum(course["assignment_count"] for course in course_rows),
             "submission_count": all_submitted,
+            "pending_submission_count": all_pending_submissions,
             "expected_submissions": all_expected,
             "completion_percentage": round(all_submitted * 100 / all_expected, 1)
             if all_expected
